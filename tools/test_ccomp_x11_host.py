@@ -6,6 +6,10 @@ from PIL import Image, ImageChops
 
 out=Path(sys.argv[1]).resolve()
 env=dict(os.environ,DISPLAY=":77",XAUTHORITY="/dev/null",SHELL="/bin/sh",TERM="vt100")
+inline=out/"inline-geometry.txt"
+if os.environ.get("CCOMP_X11_RGB332") == "1":
+    inline.unlink(missing_ok=True)
+    env.update(DP5_X11_INLINE_PROBE="1",DP5_X11_PROBE_FILE=str(inline))
 log=(out/"host-session.log").open("w")
 server=subprocess.Popen([str(out/"ccomp-x11"),"--headless","--display","77",
     "--dump",str(out/"live.ppm")],stdin=subprocess.PIPE,stdout=log,stderr=subprocess.STDOUT)
@@ -58,6 +62,10 @@ try:
     expected_root = "RGB332" if os.environ.get("CCOMP_X11_RGB332") == "1" else "RGB565"
     assert f"X11 {expected_root} ROOT PASS" in proof, proof
     (out/"geometry.txt").write_text(proof)
+    if os.environ.get("CCOMP_X11_RGB332") == "1":
+        same=wait_for(lambda:inline.read_text() if inline.exists() else None)
+        assert set(same.splitlines()) == set(proof.splitlines()), (same,proof)
+        print("CCOMP RGB332 INLINE AND INDEPENDENT GEOMETRY PASS",flush=True)
     time.sleep(1)
     memory={name:mem(p.pid) for name,p in (("wm",wm),("st",terminal),("st-vi",editor),("server",server))}
     before=snapshot("x11-desktop.png")

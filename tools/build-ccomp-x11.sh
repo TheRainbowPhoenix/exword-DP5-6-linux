@@ -78,19 +78,24 @@ static void dp5_inline_probe(void) {
     const char *mode = getenv("DP5_X11_INLINE_PROBE");
     if (done || !mode || strcmp(mode,"1") || !head || !head->next)
         return;
-    FILE *f = fopen("/tmp/ccomp-probe.tmp", "w");
+    const char *path = getenv("DP5_X11_PROBE_FILE");
+    char temp[256];
+    if (!path || !*path) path = "/tmp/ccomp-probe.txt";
+    int n = snprintf(temp,sizeof(temp),"%s.tmp",path);
+    if (n < 0 || (size_t)n >= sizeof(temp)) return;
+    FILE *f = fopen(temp, "w");
     if (!f) return;
     int rc = dp5_probe_display(dis, f);
     if (fclose(f)) rc = 1;
-    if (!rc && !rename("/tmp/ccomp-probe.tmp","/tmp/ccomp-probe.txt"))
+    if (!rc && !rename(temp,path))
         done = 1;
     else
-        unlink("/tmp/ccomp-probe.tmp");
+        unlink(temp);
 }
 '''+needle)
-needle="    update_current();\n}\n\nvoid move_down()"
+needle="while(!bool_quit && !XNextEvent(dis,&ev)) {\n        if(events[ev.type])\n            events[ev.type](&ev);"
 assert s.count(needle)==1
-s=s.replace(needle,"    update_current();\n    dp5_inline_probe();\n}\n\nvoid move_down()")
+s=s.replace(needle,needle+"\n        dp5_inline_probe();")
 c.write_text(s)
 PY
 # Source archives pinned to Buildroot's verified X.Org tarball hashes.

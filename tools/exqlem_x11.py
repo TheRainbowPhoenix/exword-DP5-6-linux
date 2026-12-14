@@ -16,8 +16,11 @@ def wait_damage(qmp, out, name, before, minimum_y=0, timeout=30):
     raise RuntimeError(f"{name}: no expected LCD damage (last={damage})")
 
 
-def wait_idle(qmp, out, settle=2.0, timeout=30):
+def wait_idle(qmp, out, settle=3.0, timeout=30):
     """Wait for initial paint/cursor, then require a continuous quiet window."""
+    # Retain the original initial-paint grace period; subsequent changes
+    # reset the quiet interval rather than count as idle.
+    time.sleep(3)
     deadline = time.monotonic() + timeout
     base = qmp.shot(out, "x11-settling")
     stable_since = time.monotonic()

@@ -137,7 +137,9 @@ dir /tmp 01777 0 0
 file /bin/ccomp-x11 $X11_OUT/ccomp-x11 0755 0 0
 file /bin/ccapps $X11_OUT/ccapps 0755 0 0
 slink /bin/catwm ccapps 0777 0 0
-slink /bin/cterm ccapps 0777 0 0
+slink /bin/st ccapps 0777 0 0
+file /bin/x11-vi-test $HERE/rootfs-dp5/x11-vi-test 0755 0 0
+file /bin/x11-memory $HERE/rootfs-dp5/x11-memory 0755 0 0
 slink /bin/xprobe ccapps 0777 0 0
 file /bin/startx $HERE/rootfs-dp5/startx 0755 0 0
 slink /bin/ccomp startx 0777 0 0

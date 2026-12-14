@@ -29,7 +29,7 @@ jobs:
         with:
           persist-credentials: false
       - run: bash tools/build-ccomp-linux.sh --host-only build/ccomp-host
-      - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libx11-dev x11proto-dev python3-pil libjpeg-turbo8 libslirp0
+      - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libx11-dev x11proto-dev python3-pil busybox libjpeg-turbo8 libslirp0
       - uses: actions/checkout@v4
         with:
           repository: pgavlin/tinyx
@@ -41,6 +41,12 @@ jobs:
           repository: pyknite/catwm
           ref: 3b07872258a275fa013257b2c82206a6f4070e5e
           path: build/x11-src/catwm
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ton/st
+          ref: 223909e008bae6fce33cc1ad72e8480fc36805ca
+          path: build/x11-src/st
           persist-credentials: false
       - run: bash tools/build-ccomp-x11.sh --host-only build/x11-host
       - run: python3 tools/test_ccomp_x11_host.py build/x11-host
@@ -65,7 +71,7 @@ jobs:
             build/x11-host/ccomp-x11
             build/x11-host/ccapps
             build/x11-host/catwm
-            build/x11-host/cterm
+            build/x11-host/st
             build/x11-host/xprobe
             build/qemu-runtime/
           if-no-files-found: warn
@@ -171,6 +177,12 @@ jobs:
           ref: 3b07872258a275fa013257b2c82206a6f4070e5e
           path: build/x11-src/catwm
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ton/st
+          ref: 223909e008bae6fce33cc1ad72e8480fc36805ca
+          path: build/x11-src/st
+          persist-credentials: false
       - name: Build DP5 Linux kernel
         run: |
           DP5_EXQLEM=1 DP5_USB_NET=1 DP5_X11=1 BOARD=dp5 DP5_CMDLINE="console=ttyDP0 rdinit=/init exqlem.test=1 dp5.x11=1" bash linux/build.sh kernel
@@ -178,6 +190,8 @@ jobs:
           grep -Fx CONFIG_BOOT_LINK_OFFSET=0x00800000 build/linux/out-dp5/kbuild/.config
           grep -Fx CONFIG_MEMORY_SIZE=0x00800000 build/linux/out-dp5/kbuild/.config
           grep -Fx CONFIG_FUTEX=y build/linux/out-dp5/kbuild/.config
+          grep -Fx CONFIG_PROC_PAGE_MONITOR=y build/linux/out-dp5/kbuild/.config
+          grep -Fx CONFIG_VI=y build/linux/busybox-dp5/busybox.config
           grep -Fx CONFIG_SYSVIPC=y build/linux/out-dp5/kbuild/.config
           grep -Fx CONFIG_INET=y build/linux/out-dp5/kbuild/.config
           grep -Fx CONFIG_POSIX_TIMERS=y build/linux/out-dp5/kbuild/.config

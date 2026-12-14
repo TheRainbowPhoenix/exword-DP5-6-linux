@@ -16,7 +16,7 @@ int main(void)
     for(unsigned i=0;i<n;i++){
         char *name=NULL;
         if(XFetchName(d,children[i],&name)&&name){
-            int k=!strcmp(name,"ccomp terminal")?0:!strcmp(name,"ccomp status")?1:-1;
+            int k=!strcmp(name,"DP5 terminal")?0:!strcmp(name,"DP5 vi")?1:-1;
             if(k>=0&&XGetWindowAttributes(d,children[i],&a[k])&&a[k].map_state==IsViewable){
                 found|=1<<k;
                 printf("%s %d,%d %dx%d border=%d\n",name,a[k].x,a[k].y,a[k].width,a[k].height,a[k].border_width);

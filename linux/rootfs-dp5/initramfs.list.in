@@ -35,3 +35,9 @@ slink /bin/wget busybox 0777 0 0
 slink /bin/timeout busybox 0777 0 0
 slink /bin/netstat busybox 0777 0 0
 file /init @INIT@ 0755 0 0
+slink /bin/vi busybox 0777 0 0
+slink /bin/ps busybox 0777 0 0
+slink /bin/free busybox 0777 0 0
+slink /bin/wc busybox 0777 0 0
+slink /bin/cmp busybox 0777 0 0
+slink /bin/printf busybox 0777 0 0

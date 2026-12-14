@@ -10,9 +10,11 @@ azur="$top/graphics/ccomp"
 sources="${CCOMP_X11_SOURCES:-$top/build/x11-src}"
 tiny="$sources/tinyx"
 wm="$sources/catwm"
+st="$sources/st"
 mkdir -p "$out"
 test "$(git -C "$tiny" rev-parse HEAD)" = db4a12b4d2ca65420432ad59f62200a42a4556e3
 test "$(git -C "$wm" rev-parse HEAD)" = 3b07872258a275fa013257b2c82206a6f4070e5e
+test "$(git -C "$st" rev-parse HEAD)" = 223909e008bae6fce33cc1ad72e8480fc36805ca
 # CATWM upstream source stays pinned. Small target configuration only:
 # smaller borders/gaps, integer master ratio, a local terminal command.
 mkdir -p "$out/catwm-src"
@@ -24,7 +26,7 @@ p=Path(sys.argv[1])
 c=p/"config.h"
 s=c.read_text().replace("MASTER_SIZE     0.6","MASTER_SIZE     0.58")
 s=s.replace("BORDER_SIZE     5","BORDER_SIZE     2").replace("GAP_SIZE        5","GAP_SIZE        2")
-s=s.replace('"urxvt"','"cterm"')
+s=s.replace('"urxvt"','"st"')
 s=s.replace('"rgb:bc/57/66"','"#2bb8a3"').replace('"rgb:88/88/88"','"#557180"')
 c.write_text(s)
 c=p/"catwm.c"
@@ -121,15 +123,21 @@ test -s "$lib"
 "$cc" -std=gnu11 -Os -ffunction-sections -fdata-sections -I"$tiny/include" -I"$board" -I"$azur" -I"$src" \
     "$src/server.c" "$azur/azrp.c" "$lib" -o "$out/ccomp-x11" "${link[@]}" -lm
 # One statically linked Xlib shared by all three processes via the same ELF.
-for client in cterm xprobe; do
+for client in xprobe; do
     "$cc" -std=gnu11 -Os -ffunction-sections -fdata-sections "${client_cflags[@]}" \
         -Dmain="${client}_main" -c "$src/$client.c" -o "$out/$client.o"
 done
 "$cc" -std=gnu11 -Os -ffunction-sections -fdata-sections "${client_cflags[@]}" \
     -Dmain=catwm_main -c "$out/catwm-src/catwm.c" -o "$out/catwm.o"
-"$cc" -std=gnu11 -Os "$src/ccapps.c" "$out"/{catwm,cterm,xprobe}.o \
-    -o "$out/ccapps" "${link[@]}" "${client_libs[@]}"
-for n in catwm cterm xprobe; do ln -sf ccapps "$out/$n"; done
+# Compile real historical suckless st, not the in-house cterm demo.
+mkdir -p "$out/st-src"
+cp "$st/st.c" "$st/config.def.h" "$st/LICENSE" "$out/st-src/"
+python3 "$src/patch-st.py" "$out/st-src"
+"$cc" -std=gnu99 -D_DEFAULT_SOURCE -DVERSION='"0.0-dp5"' -Os -ffunction-sections -fdata-sections "${client_cflags[@]}" \
+    -Dmain=st_main -c "$out/st-src/st.c" -o "$out/st.o"
+"$cc" -std=gnu11 -Os "$src/ccapps.c" "$out"/{catwm,st,xprobe}.o \
+    -o "$out/ccapps" "${link[@]}" "${client_libs[@]}" -lutil
+for n in catwm st xprobe; do ln -sf ccapps "$out/$n"; done
 if [ "$1" != --host-only ]; then
     for n in ccomp-x11 ccapps; do
         "$STRIP" -s "$out/$n"
@@ -144,6 +152,7 @@ mkdir -p "$out/licenses"
 cp "$tiny/COPYING" "$out/licenses/TinyX-COPYING"
 cp "$tiny/LICENSE.md" "$out/licenses/TinyX-LICENSE.md"
 cp "$wm/LICENCE_DWM" "$out/licenses/CATWM-LICENCE_DWM"
+cp "$st/LICENSE" "$out/licenses/st-LICENSE"
 cp "$azur/LICENSE-Azur" "$out/licenses/Azur-MIT"
 if [ "$1" != --host-only ]; then
     for dep in "$out"/deps/*; do

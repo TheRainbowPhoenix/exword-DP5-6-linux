@@ -4,3 +4,6 @@ CONFIG_FUTEX=y
 CONFIG_EPOLL=y
 CONFIG_SHMEM=y
 CONFIG_TMPFS=y
+
+# PSS/RSS and per-process high water mark for real guest budget evidence.
+CONFIG_PROC_PAGE_MONITOR=y

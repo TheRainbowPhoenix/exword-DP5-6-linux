@@ -1,0 +1,11 @@
+#!/bin/sh
+export TERM=vt100
+printf 'DP5 vi demo\n' >/tmp/x11-vi.txt
+/bin/vi /tmp/x11-vi.txt
+rc=$?
+if [ "$rc" = 0 ] && [ "$(cat /tmp/x11-vi.txt)" = "cc proofDP5 vi demo" ]; then
+    echo "X11 VI FILE PASS" >/tmp/x11-vi-result
+else
+    echo "X11 VI FILE FAILED" >/tmp/x11-vi-result
+fi
+exec /bin/sh -i

@@ -1,0 +1,21 @@
+#!/bin/sh
+echo "DP5 X11 MEMORY BEGIN"
+for p in "$@"; do
+    [ -r /proc/$p/status ] || continue
+    name= rss= peak= pss=
+    while read -r key value rest; do
+        case "$key" in
+            Name:) name=$value ;;
+            VmRSS:) rss=$value ;;
+            VmHWM:) peak=$value ;;
+        esac
+    done </proc/$p/status
+    if [ -r /proc/$p/smaps_rollup ]; then
+        while read -r key value rest; do
+            case "$key" in Pss:) pss=$value;break;; esac
+        done </proc/$p/smaps_rollup
+    fi
+    echo "$name pid=$p RSS=${rss:-?} HWM=${peak:-?} PSS=${pss:-?} KiB"
+done
+head -n 5 /proc/meminfo
+echo "DP5 X11 MEMORY END"

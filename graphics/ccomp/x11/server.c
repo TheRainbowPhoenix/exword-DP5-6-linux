@@ -39,7 +39,7 @@ struct peer {
     size_t in_off,in_len,out_off,out_len;
 };
 static struct peer peers[MAX_CLIENTS];
-static const char *controls[]={"SPACE","TAB","BKSP","ENTER","PAGE","NEXT","QUIT"};
+static const char *controls[]={"SPACE","TAB","BKSP","ENTER","PAGE","NEXT","ESC","QUIT"};
 /* Independent two-page symbol layout; no GPL-2-only console font. */
 static int shell_touch_symbol(unsigned page,unsigned row,unsigned col)
 {
@@ -92,7 +92,7 @@ static void label(int x,int y,const char *s,uint16_t fg)
 static void key_box(int id,int *x,int *y,int *w,int *h)
 {
     if(id<30){*x=2+(id%10)*6;*y=2+(id/10)*2;*w=5;*h=1;}
-    else {*x=1+(id-30)*9;*y=9;*w=8;*h=2;}
+    else {*x=1+(id-30)*8;*y=9;*w=7;*h=2;}
 }
 static void key_damage(int id)
 {
@@ -104,7 +104,7 @@ static void overlay_build(void)
     for(int y=0;y<13;y++)for(int x=0;x<66;x++)
         overlay[y][x]=(struct cell){0x2b8c,0xffff,' '};
     label(1,0,page?"SYMBOLS 2/2  |  arrows + ENTER":"SYMBOLS 1/2  |  arrows + ENTER",0xffff);
-    for(int id=0;id<37;id++){
+    for(int id=0;id<38;id++){
         int x,y,w,h;key_box(id,&x,&y,&w,&h);
         uint16_t bg=id==selected?0xfda0:0x3a4b,fg=id==selected?0:0xffff;
         char one[2]={(char)shell_touch_symbol(page,id/10,id%10),0};
@@ -238,10 +238,10 @@ static void input(unsigned char c)
         int old=selected,row=selected<30?selected/10:3,col=selected<30?selected%10:selected-30;
         if(c=='A'||c=='B'){
             int nr=(row+(c=='A'?3:1))%4;
-            if(row==3&&nr!=3)col=col*10/7;
-            if(row!=3&&nr==3)col=col*7/10;
+            if(row==3&&nr!=3)col=col*10/8;
+            if(row!=3&&nr==3)col=col*8/10;
             row=nr;
-        }else{int count=row==3?7:10;col=(col+(c=='C'?1:count-1))%count;}
+        }else{int count=row==3?8:10;col=(col+(c=='C'?1:count-1))%count;}
         selected=row==3?30+col:row*10+col;
         overlay_build();key_damage(old);key_damage(selected);return;
     }
@@ -252,7 +252,7 @@ static void input(unsigned char c)
             case 30:ascii(' ');break;case 31:ascii('\t');break;
             case 32:ascii(127);break;case 33:ascii('\r');break;
             case 34:page^=1;overlay_build();damage(0,OSK_Y,CC_W,CC_H-OSK_Y);break;
-            case 35:tap(15,0,0,1);break;case 36:stopped=1;break;
+            case 35:tap(15,0,0,1);break;case 36:ascii(27);break;case 37:stopped=1;break;
         }
         return;
     }

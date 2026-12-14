@@ -277,7 +277,7 @@ jobs:
           : "${rom:?ROM32A.BIN missing from stock fixture}"
           test -s "$(dirname "$(dirname "$rom")")/store/DRV0/admini.inf"
           python3 -u tools/exqlem_boot.py --handoff-only \
-            --qemu "$qemu" --plugin "$plugin" --fixture "$(dirname "$(dirname "$rom")")" \
+            --image "$EXQLEM_RUNTIME_IMAGE" --fixture "$(dirname "$(dirname "$rom")")" \
             --package build/handoff/DP5LP --out build/handoff-evidence
       - name: Upload distinct handoff diagnostics
         if: always()

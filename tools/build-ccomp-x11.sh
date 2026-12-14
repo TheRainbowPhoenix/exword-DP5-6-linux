@@ -134,7 +134,8 @@ else
     pkg libXdmcp-1.1.5
     # libxcb's default 16 KiB queue is disproportionate for core X11.
     xcbargs=()
-    if "$out/deps/libxcb-1.17.0/configure" --help | grep -q -- '--with-queue-size'; then
+    xcb_help=$("$out/deps/libxcb-1.17.0/configure" --help)
+    if grep -Fq -- '--with-queue-size' <<< "$xcb_help"; then
         xcbargs=(--with-queue-size=4096)
     fi
     pkg libxcb-1.17.0 --with-doxygen=no PYTHON=python3 "${xcbargs[@]}"

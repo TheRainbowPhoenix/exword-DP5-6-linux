@@ -66,7 +66,11 @@ catwm >/tmp/catwm.log 2>&1 & wm=$!
 n=0
 while :; do
     ready=
-    if [ -r /tmp/catwm.log ]; then read -r ready </tmp/catwm.log || :; fi
+    if [ -r /tmp/catwm.log ]; then
+        while IFS= read -r line; do
+            if [ "$line" = "CATWM READY" ]; then ready=$line; break; fi
+        done </tmp/catwm.log
+    fi
     [ "$ready" != "CATWM READY" ] || break
     require_alive wm "$wm"
     n=$((n+1)); [ "$n" -lt 30 ] || fail "window manager timeout"

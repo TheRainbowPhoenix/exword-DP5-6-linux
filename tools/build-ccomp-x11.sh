@@ -106,7 +106,7 @@ else
     pkg libXau-1.0.12
     pkg libXdmcp-1.1.5
     pkg libxcb-1.17.0 --with-doxygen=no PYTHON=python3
-    pkg libX11-1.8.12 --disable-loadable-i18n --disable-loadable-xcursor --disable-xkb --disable-xlocale --disable-xcms --disable-specs --disable-xf86bigfont
+    pkg libX11-1.8.12 --disable-loadable-i18n --disable-loadable-xcursor --disable-xkb --enable-xlocale --disable-xcms --disable-specs --disable-xf86bigfont
     proto="$prefix/include"
     cmake_args=(-DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=sh4 -DCMAKE_C_COMPILER="$cc" -DCMAKE_AR="$AR" -DCMAKE_RANLIB="$RANLIB")
     client_cflags=(-I"$prefix/include")

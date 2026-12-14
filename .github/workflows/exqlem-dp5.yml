@@ -252,6 +252,10 @@ jobs:
           if-no-files-found: error
       - name: Pull ExQlem container and pinned stock ROM fixture
         uses: ./.github/actions/fetch-exqlem
+        with:
+          require-usb-tools: 'true'
+      - name: Prepare cached DP5 emulator image
+        uses: ./.github/actions/prepare-dp5-exqlem
       - name: Boot stock Library and native TinyX CATWM desktop
         run: |
           set -euo pipefail
@@ -305,8 +309,12 @@ jobs:
           touch build/handoff/DP5LP/fileinfo.cji
           cp build/exqlem-loader/dp5ld.d01 build/handoff/DP5LP/
           cp build/handoff/dp5kern.bin build/handoff/DP5LP/
-      - name: Download released emulator and fixture
+      - name: Pull compatible ExQlem container and pinned fixture
         uses: ./.github/actions/fetch-exqlem
+        with:
+          require-usb-tools: 'true'
+      - name: Prepare cached DP5 emulator image
+        uses: ./.github/actions/prepare-dp5-exqlem
       - name: Launch installed add-in and verify MMU-off handoff
         run: |
           set -euo pipefail

@@ -94,9 +94,13 @@ else
         env -u CC -u CFLAGS -u CPPFLAGS -u LDFLAGS ./configure --prefix="$prefix" PYTHON=python3
         make install
     ) > "$out/xcb-proto.log" 2>&1 || { tail -100 "$out/xcb-proto.log"; exit 1; }
-    py=$(find "$prefix/lib" -type d -name xcbgen -print -quit)
+    py=$(find "$prefix" -type d -name xcbgen -print -quit)
+    if [ -z "$py" ]; then py="$out/deps/xcb-proto-1.17.0/xcbgen"; fi
+    test -f "$py/__init__.py"
     test -n "$py"
     export PYTHONPATH="$(dirname "$py")"
+    python3 -c 'import xcbgen; print(xcbgen.__file__)'
+    pkg-config --modversion xcb-proto
     pkg libXau-1.0.12
     pkg libXdmcp-1.1.5
     pkg libxcb-1.17.0 --with-doxygen=no PYTHON=python3

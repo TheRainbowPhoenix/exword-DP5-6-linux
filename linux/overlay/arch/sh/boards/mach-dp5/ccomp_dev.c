@@ -11,7 +11,8 @@
 static DEFINE_MUTEX(writer);
 static int display_open(struct inode *inode, struct file *file)
 {
-	return dp5_lcd_claim();
+	int ret = nonseekable_open(inode, file);
+	return ret ? ret : dp5_lcd_claim();
 }
 static int display_release(struct inode *inode, struct file *file)
 {
@@ -44,7 +45,7 @@ static ssize_t display_write(struct file *file, const char __user *data,
 }
 static const struct file_operations ops = {
 	.owner = THIS_MODULE, .open = display_open, .release = display_release,
-	.write = display_write, .llseek = no_llseek,
+	.write = display_write,
 };
 static struct miscdevice display = {
 	.minor = MISC_DYNAMIC_MINOR, .name = "ccomp", .fops = &ops, .mode = 0600,

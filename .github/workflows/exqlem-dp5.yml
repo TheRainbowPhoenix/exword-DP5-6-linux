@@ -252,6 +252,41 @@ jobs:
             build/package-storage/
           include-hidden-files: true
           if-no-files-found: warn
+      - name: Check physical loader staging with ${{ matrix.ram }} MiB kernel
+        id: physical-layout
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          out="$PWD/build/linux/out-dp5-physical"
+          ram=${{ matrix.ram }}
+          BOARD=dp5 DP5_X11=1 DP5_X11_STORAGE=1 DP5_X11_RAM="$ram" DP5_EXQLEM=0 \
+            OUT="$out" DP5_X11_PREBUILT="$PWD/build/linux/x11-dp5" \
+            DP5_CMDLINE="console=ttyDP0 rdinit=/init dp5.x11=1 dp5.sd=1 dp5.apps=/dev/dp5sd1 coherent_pool=16K" \
+            bash linux/build.sh kernel
+          grep -Fx "CONFIG_MEMORY_SIZE=$(printf '0x%08x' "$((ram*1024*1024))")" "$out/kbuild/.config"
+          ! grep -Fx CONFIG_SH_DP5_EXQLEM=y "$out/kbuild/.config"
+          cross=build/linux/out-br/host/bin/sh4aeb-buildroot-linux-musl-
+          "${cross}nm" -n "$out/kbuild/arch/sh/boot/compressed/vmlinux" > "$out/compressed.nm"
+          python3 loader-dp5/scripts/check_layout.py --zimage "$out/zImage" --nm "$out/compressed.nm" | tee "$out/layout.txt"
+          python3 - "$out/kbuild/System.map" <<'PY'
+          from pathlib import Path
+          import sys
+          symbols = {p[2]: int(p[0], 16) for l in Path(sys.argv[1]).read_text().splitlines() if len(p := l.split()) == 3}
+          assert (symbols['_end'] & 0x1fffffff) <= 0x0c254000, 'Expanded physical kernel overlaps staging'
+          PY
+      - name: Retain physical layout evidence (${{ matrix.ram }} MiB)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: DP5-X11-${{ matrix.ram }}MiB-physical-layout
+          path: |
+            build/linux/out-dp5-physical/zImage
+            build/linux/out-dp5-physical/kbuild/.config
+            build/linux/out-dp5-physical/kbuild/System.map
+            build/linux/out-dp5-physical/compressed.nm
+            build/linux/out-dp5-physical/layout.txt
+          include-hidden-files: true
+          if-no-files-found: warn
       - name: Pull ExQlem container and pinned stock ROM fixture
         uses: ./.github/actions/fetch-exqlem
         with:
@@ -275,6 +310,9 @@ jobs:
           name: DP5-X11-${{ matrix.ram }}MiB-storage-boot-evidence
           path: build/exqlem-storage-evidence/
           if-no-files-found: warn
+      - name: Enforce physical staging size
+        if: always() && steps.physical-layout.outcome == 'failure'
+        run: exit 1
       - name: Upload boot evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4

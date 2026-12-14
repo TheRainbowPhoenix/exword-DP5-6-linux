@@ -9,6 +9,7 @@
 #include <linux/io.h>
 #include <linux/kernel.h>
 #include <linux/slab.h>
+#include <asm/cacheflush.h>
 #include "fugue_map.h"
 
 #define DP5_ROM_BYTES 0x02000000u
@@ -79,6 +80,7 @@ static void fugue_submit(struct bio *bio)
         void *dst = bvec_kmap_local(&bv);
         int rc = fg_read(&map, off, dst, bv.bv_len);
         kunmap_local(dst);
+        flush_dcache_page(bv.bv_page);
         if (rc) {
             bio_io_error(bio);
             return;

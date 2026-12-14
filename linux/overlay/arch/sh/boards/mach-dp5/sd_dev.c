@@ -13,6 +13,7 @@
 #include <linux/kernel.h>
 #include <linux/slab.h>
 #include <linux/workqueue.h>
+#include <asm/cacheflush.h>
 
 #define SDHI ((u8 __iomem *)0xa4cf0000UL)
 #define SD_CMD 0x00
@@ -156,6 +157,8 @@ static void sd_worker(struct work_struct *work)
             memcpy(dst + i, buf, sizeof(buf));
             kunmap_local(dst);
         }
+        /* SH4 has cache aliases; executable mmap must see PIO writes. */
+        flush_dcache_page(bv.bv_page);
         if (rc) break;
     }
     if (rc) bio_io_error(bio); else bio_endio(bio);

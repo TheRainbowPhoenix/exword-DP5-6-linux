@@ -46,7 +46,7 @@ for call in [
     s=s.replace(lines[0], "    /* DP5: omit "+call+" */")
 f.write_text(s)
 
-# Five simultaneous peers plus server/probe headroom; keep protocol XID bits.
-patch("include/misc.h", [("#define MAXCLIENTS\t256","#define MAXCLIENTS\t16",1)])
+# Preserve MAXCLIENTS=256: upstream derives the XID bit layout from it.
+# Only five embedded peers can connect; use a smaller initial hash table.
 patch("dix/resource.c", [("#define INITBUCKETS 64","#define INITBUCKETS 16",1),
                          ("#define INITHASHSIZE 6","#define INITHASHSIZE 4",1)])

@@ -257,10 +257,14 @@ def wait_console(qmp, out, glyphs, predicate, name, timeout):
     deadline = time.monotonic() + timeout
     i = 0
     last = None
+    history = out / (name+"-history.txt")
+    history.write_text("")
     while time.monotonic() < deadline:
         text = qmp.console(out, glyphs)
         if text != last:
             print(f"{name} console:\n{text}", flush=True)
+            with history.open("a") as log:
+                log.write(text+"\n---\n")
             last = text
         if name == "linux-userspace" and ("EXQLEM USERSPACE CHECK FAILED" in text or
                                           "DP5 STORAGE INIT FAILED" in text or
@@ -411,20 +415,16 @@ def boot(args):
                 boot_text=wait_console(qmp, out, glyphs, userspace_ready,
                              "linux-userspace", 360)
                 if sd_image:
-                    # The early console contains the raw partition fingerprints.
-                    # If scrolling hides them, require the exact byte count from
-                    # the mounted file and preserve the independent host manifest.
-                    for prefix,key in (("SD BPB hash=","bpb_hash"),):
-                        if prefix in boot_text:
-                            assert prefix+expected_sd[key] in boot_text,boot_text
+                    # Keep all observed console screens, not just the final
+                    # 40 rows. A real SD boot must verify all three sectors.
+                    observed=(out/"linux-userspace-history.txt").read_text()
+                    import re
+                    assert "SD BPB hash="+expected_sd["bpb_hash"] in observed, observed
                     for label in ("ROOT","APPS"):
-                        import re
-                        match=re.search(r"SD "+label+r" lba=(\d+) hash=([0-9a-f]{8})",boot_text)
-                        if match:
-                            assert int(match[1])==expected_sd[label.lower()+"_lba"]
-                            assert match[2]==expected_sd[label.lower()+"_hash"]
-                    if "DP5 BUSYBOX bytes=" in boot_text:
-                        assert "DP5 BUSYBOX bytes="+str(expected_sd["files"]["BUSYBOX.BIN"]) in boot_text
+                        matches=re.findall(r"SD "+label+r" lba=(\d+) hash=([0-9a-f]{8})",observed)
+                        assert matches and all(int(lba)==expected_sd[label.lower()+"_lba"] and h==expected_sd[label.lower()+"_hash"] for lba,h in matches), (label,matches,expected_sd)
+                    assert "DP5 BUSYBOX bytes="+str(expected_sd["files"]["BUSYBOX.BIN"]) in observed,observed
+                    print("DP5 SD SECTOR AND MOUNTED PACKAGE PASS",flush=True)
                 (out / "linux-boot.json").write_text(json.dumps({
                     "boot": "stock ROM Library -> DP5LP -> Linux -> BusyBox",
                     "machine": "sh4a_nofpueb",

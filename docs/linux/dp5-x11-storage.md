@@ -81,8 +81,8 @@ The default fixed X11 font now contains the existing Latin-1 subset only,
 reducing its 65536-slot encoding table to 256 slots, with the original
 6x13 glyphs and cursor retained. Full Unicode fixed-font coverage is
 intentionally unavailable in this low-memory profile. The host geometry
-probe checks the root format and fixed font bounds. Core XID masks are
-unchanged; the resource table is smaller. Kernel features not required
+probe checks the root format and fixed font bounds. Core XID masks and the supported client slot count are
+unchanged; initial per-client resource hash tables are smaller. Kernel features not required
 for this workload (SysV IPC, swap, GPT, block schedulers) are disabled.
 CI requests a 16 KiB coherent pool rather than 128 KiB; the boot log is
 needed to verify the effective allocation.
@@ -95,3 +95,7 @@ read-only, and init prints raw VBR/root/package sector fingerprints and
 mounted directory names. CI extracts all package files from the partition
 and compares them before boot. Fail fast on storage-init failure. The
 actual cause of the earlier lookup failure is not established yet.
+
+Both native physical kernels are now built and checked against the real
+loader's compressed image/stub/heap staging layout, separately from the
+ExQlem boot. This is a build-time layout check, not a physical boot test.

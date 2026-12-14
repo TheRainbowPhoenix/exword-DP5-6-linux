@@ -81,3 +81,17 @@ References: [Neptune stage1](https://github.com/TheRainbowPhoenix/NTOS_SH4/blob/
 [Neptune read-only Fugue driver](https://github.com/TheRainbowPhoenix/NTOS_SH4/blob/neptune/drivers/fugue.c),
 [ClassPad reader](https://github.com/KaraRyougi/wince-classpad/blob/main/bsp/classpad50/SRC/INC/classpad_fugue.h),
 [ClassPad writer](https://github.com/KaraRyougi/wince-classpad/blob/main/bsp/classpad50/SRC/INC/classpad_fuguewr.h).
+
+## Emulator regression (not a physical storage test)
+
+CI also builds the eight-MiB image without IPv4, makes a 2560 KiB FAT12
+volume containing the two SH4 executables, encodes it with
+tools/mk_dp5_fugue_fixture.py, and uses QEMU's generic loader to place the
+read-only synthetic record image at 0x0cc00000 (22 sectors, outside Linux's
+configured eight MiB and outside its compressed image staging). The
+dp5.fugue_fixture parameter exists **only** in ExQlem builds; no physical
+kernel can use it. It is an emulated storage medium, not part of the Linux
+RAM budget, and not an image to flash to hardware. QEMU's physical backing
+RAM remains 16 MiB. The actual desktop regression must still launch two
+st windows, save through vi and report PSS, as in the original profile.
+The separate 14 MiB embedded profile remains a regression reference.

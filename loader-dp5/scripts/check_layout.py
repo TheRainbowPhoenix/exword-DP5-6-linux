@@ -44,6 +44,6 @@ print('必要な末尾            : 0x%X (%d)' % (need, need))
 print('置き場の DP5_ZIMG_TAIL: 0x%X (%d)' % (tail, tail))
 print('空き帯の上限まで      : 0x%08X まで %d バイト余る(上限 0x%08X)' % (limit, limit - heap_end, limit))
 print('stub の手前まで       : 0x%08X まで %d バイト余る' % (stub, stub - heap_end))
-ok = need <= tail and heap_end <= stub
+ok = 0x1000 <= size <= stub - zphys - tail and need <= tail and heap_end <= stub
 print('判定: %s' % ('OK' if ok else 'NG'))
 sys.exit(0 if ok else 1)

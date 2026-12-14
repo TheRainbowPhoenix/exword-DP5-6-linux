@@ -58,7 +58,8 @@ def install(source, overlay, package):
     module = (package / "dp5ld.d01").read_bytes()
     kernel = (package / "dp5kern.bin").read_bytes()
     assert module.startswith(b"CASIODICPLUGIN10dp5ld\0")
-    assert 0x1000 <= len(kernel) <= 0x1df000
+    # Match the emulator loader's expanded staging band; physical limit is unchanged.
+    assert 0x1000 <= len(kernel) <= 0x3df000
     content = overlay / APP / "_CONTENT"
     content.mkdir(parents=True)
     (overlay / APP / "_USER").mkdir()

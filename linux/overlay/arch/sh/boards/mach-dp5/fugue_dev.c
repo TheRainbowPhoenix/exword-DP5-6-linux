@@ -17,14 +17,14 @@ static void __iomem *flash;
 static struct dp5_fugue map;
 static unsigned int partition_start, partition_blocks;
 
-static int __init fugue_param(char *str)
+static int __init select_window(char *str, unsigned lo, unsigned hi)
 {
     int base, sectors;
     if (get_option(&str, &base) != 2 || get_option(&str, &sectors) != 1 ||
         *str || base < 0 || (base & (FG_SECTOR - 1)) ||
         sectors <= 0 || sectors > FG_MAX_SECTORS ||
-        (unsigned)base >= DP5_ROM_BYTES ||
-        (unsigned)sectors > (DP5_ROM_BYTES - (unsigned)base) / FG_SECTOR) {
+        (unsigned)base < lo || (unsigned)base >= hi ||
+        (unsigned)sectors > (hi - (unsigned)base) / FG_SECTOR) {
         flash_sectors = 0;
         pr_warn("dp5fugue: invalid dp5.fugue=<physical base>,<sectors>\n");
         return 1;
@@ -33,7 +33,22 @@ static int __init fugue_param(char *str)
     flash_sectors = sectors;
     return 1;
 }
+static int __init fugue_param(char *str)
+{
+    return select_window(str, 0, DP5_ROM_BYTES);
+}
 __setup("dp5.fugue=", fugue_param);
+#ifdef CONFIG_SH_DP5_EXQLEM
+/* ExQlem-only synthetic storage fixture. This window is outside the 8 MiB
+ * Linux memory and compressed-loader staging, and is never enabled on HW.
+ * It tests block/filesystem/ELF loading without pretending to test NAND/SD.
+ */
+static int __init fixture_param(char *str)
+{
+    return select_window(str, 0x0cc00000u, 0x0cf00000u);
+}
+__setup("dp5.fugue_fixture=", fixture_param);
+#endif
 
 static int nor_read(void *ctx, unsigned off, void *dst, unsigned len)
 {

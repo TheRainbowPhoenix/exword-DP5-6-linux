@@ -135,7 +135,7 @@ jobs:
             python3 python3-pil libncurses-dev libssl-dev libelf-dev \
             cmake ninja-build pkg-config xsltproc autoconf automake libtool x11proto-dev \
             xz-utils libglib2.0-0t64 libslirp0 libjpeg-turbo8 \
-            libgtk-3-0t64 libepoxy0 libpixman-1-0
+            libgtk-3-0t64 libepoxy0 libpixman-1-0 dosfstools mtools
       - uses: actions/download-artifact@v4
         with:
           name: DP5-ExQlem-compiled-loader
@@ -268,12 +268,77 @@ jobs:
             build/exqlem-loader/compressed.nm
           include-hidden-files: true
           if-no-files-found: error
+      - name: Build storage-backed X11 with eight MiB guest RAM
+        run: |
+          set -euo pipefail
+          out="$PWD/build/linux/out-dp5-storage"
+          # 2560 KiB FAT / 4 KiB = 640 logical clusters, 22 Fugue sectors.
+          DP5_EXQLEM=1 DP5_X11=1 DP5_X11_STORAGE=1 DP5_X11_RAM=8 BOARD=dp5 \
+            OUT="$out" DP5_X11_PREBUILT="$PWD/build/linux/x11-dp5" \
+            DP5_CMDLINE="console=ttyDP0 rdinit=/init exqlem.test=1 dp5.x11=1 dp5.fugue_fixture=0x0cc00000,22 dp5.apps=/dev/dp5fugue" \
+            bash linux/build.sh kernel
+          grep -Fx CONFIG_MEMORY_SIZE=0x00800000 "$out/kbuild/.config"
+          grep -Fx CONFIG_SH_DP5_STORAGE=y "$out/kbuild/.config"
+          ! grep -Fx CONFIG_INET=y "$out/kbuild/.config"
+          ! grep -Eq '^file /bin/(ccapps|ccomp-x11) ' "$out/dp5-initramfs.list"
+          cross=build/linux/out-br/host/bin/sh4aeb-buildroot-linux-musl-
+          "${cross}nm" -n "$out/kbuild/arch/sh/boot/compressed/vmlinux" > "$out/compressed.nm"
+          python3 loader-dp5/scripts/check_layout.py --exqlem --zimage "$out/zImage" --nm "$out/compressed.nm"
+          python3 - "$out/kbuild/System.map" <<'PY'
+          from pathlib import Path
+          import sys
+          symbols = {p[2]: int(p[0], 16) for l in Path(sys.argv[1]).read_text().splitlines() if len(p := l.split()) == 3}
+          assert (symbols['_end'] & 0x1fffffff) <= 0x0c7a0000, 'Kernel overlaps in-budget VRAM'
+          PY
+          mkfs.fat -C -F 12 "$out/fat.img" 2560
+          mmd -i "$out/fat.img" ::DP5X11
+          mcopy -i "$out/fat.img" "$out/storage/DP5X11/"* ::DP5X11/
+          test "$(python3 tools/mk_dp5_fugue_fixture.py "$out/fat.img" "$out/fugue-fixture.bin")" = 22
+          mkdir -p build/package-storage
+          cp -a build/package/DP5LP build/package-storage/
+          cp "$out/zImage" build/package-storage/DP5LP/dp5kern.bin
+          wc -c "$out/zImage" "$out/storage/DP5X11/"*.BIN
+      - name: Retain eight-MiB storage artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: DP5-X11-8MiB-storage-experimental
+          path: |
+            build/linux/out-dp5-storage/zImage
+            build/linux/out-dp5-storage/kbuild/.config
+            build/linux/out-dp5-storage/kbuild/System.map
+            build/linux/out-dp5-storage/compressed.nm
+            build/linux/out-dp5-storage/dp5-initramfs.list
+            build/linux/out-dp5-storage/storage/
+            build/linux/out-dp5-storage/fugue-fixture.bin
+            build/package-storage/
+          include-hidden-files: true
+          if-no-files-found: warn
       - name: Pull ExQlem container and pinned stock ROM fixture
         uses: ./.github/actions/fetch-exqlem
         with:
           require-usb-tools: 'true'
       - name: Prepare cached DP5 emulator image
         uses: ./.github/actions/prepare-dp5-exqlem
+      - name: Boot native X11 from synthetic Fugue on eight MiB
+        id: storage-boot
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          rom=$(find artifacts/fixture -type f -name ROM32A.BIN -print -quit)
+          : "${rom:?ROM32A.BIN missing from stock fixture}"
+          python3 -u tools/exqlem_boot.py \
+            --image "$EXQLEM_RUNTIME_IMAGE" \
+            --fixture "$(dirname "$(dirname "$rom")")" \
+            --package build/package-storage/DP5LP --out build/exqlem-storage-evidence \
+            --fugue-fixture build/linux/out-dp5-storage/fugue-fixture.bin --x11
+      - name: Retain eight-MiB boot evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: DP5-X11-8MiB-storage-boot-evidence
+          path: build/exqlem-storage-evidence/
+          if-no-files-found: warn
       - name: Boot stock Library and native TinyX CATWM desktop
         run: |
           set -euo pipefail
@@ -285,6 +350,11 @@ jobs:
             --fixture "$(dirname "$(dirname "$rom")")" \
             --package build/package/DP5LP --out build/exqlem-evidence \
             --x11
+      - name: Enforce eight-MiB storage regression
+        if: always() && steps.storage-boot.outcome == 'failure'
+        run: |
+          echo "8 MiB storage-backed desktop did not pass; inspect separate evidence"
+          exit 1
       - name: Upload boot evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4

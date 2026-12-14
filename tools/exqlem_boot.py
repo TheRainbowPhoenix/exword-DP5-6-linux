@@ -352,6 +352,18 @@ def boot(args):
                "-qmp", f"unix:{work / 'qmp.sock'},server=on,wait=off",
                "-icount", "shift=4,align=off,sleep=on", "-audiodev", "none,id=fsi",
                "-plugin", str(plugin), "-d", "unimp,guest_errors", "-D", str(out / "qemu.log")]
+        fixture = getattr(args, "fugue_fixture", None)
+        if fixture:
+            # Only the disposable test image is loaded into emulator backing
+            # memory above Linux's 8 MiB and the boot staging area.
+            fixture = fixture.resolve()
+            size = fixture.stat().st_size
+            if not size or size > 0x300000 or size % 0x20000:
+                raise ValueError("invalid synthetic Fugue fixture size")
+            import shutil
+            storage = work / "fugue-fixture.bin"
+            shutil.copyfile(fixture, storage)
+            cmd += ["-device", f"loader,file={storage},addr=0x0cc00000,force-raw=on"]
         usb_port = None
         if args.usbip:
             from exqlem_usbnet import free_port
@@ -367,7 +379,9 @@ def boot(args):
             qmp = None
             try:
                 qmp = QMP(work / "qmp.sock", proc)
-                if args.usbip or args.x11:
+                if fixture:
+                    qmp.vram = 0x0c7a0000
+                elif args.usbip or args.x11:
                     qmp.vram = 0x0cf00000
                 enter_library(qmp, out)
                 # The new record is appended; use the same row selection
@@ -422,6 +436,7 @@ def boot(args):
                     "boot": "stock ROM Library -> DP5LP -> Linux -> BusyBox",
                     "kernel_sha256": report["kernel_sha256"],
                     "machine": "sh4a_nofpueb",
+                    "storage_transport": "synthetic Fugue fixture" if fixture else "embedded initramfs",
                     **({} if args.x11 else {
                         "native_compiler": "sh4cc + shlink",
                         "compiled_program_output": HELLO_OUTPUT,
@@ -484,6 +499,8 @@ def main():
     parser.add_argument("--ccomp", action="store_true")
     parser.add_argument("--x11", action="store_true",
                         help="test independent TinyX/CATWM graphical profile")
+    parser.add_argument("--fugue-fixture", type=Path,
+                        help="emulator-only synthetic storage above the guest RAM; requires --x11")
     parser.add_argument("--usbip", type=Path)
     parser.add_argument("--usb-tools", type=Path)
     args = parser.parse_args()
@@ -493,6 +510,8 @@ def main():
         parser.error("provide --image or both --qemu and --plugin")
     if bool(args.usbip) != bool(args.usb_tools) or (args.usbip and args.handoff_only):
         parser.error("--usbip and --usb-tools are required together for Linux USB networking")
+    if args.fugue_fixture and (not args.x11 or args.handoff_only):
+        parser.error("--fugue-fixture requires the X11 Linux test")
     boot(args)
 
 

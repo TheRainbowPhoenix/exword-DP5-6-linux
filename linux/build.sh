@@ -73,7 +73,13 @@ do_busybox_dp5() {
             sed -i -e "/^# $k is not set/d" -e "/^$k=/d" .config
         done
         cat "$HERE/rootfs-dp5/busybox.fragment" >> .config
-        make ARCH=sh CROSS_COMPILE="$cc" oldconfig < /dev/null > /dev/null
+        # Enabling networking applets introduces new conditional Kconfig
+        # questions (e.g. TELNETD_PORT_DEFAULT). Accept defaults, retain
+        # diagnostics, and then assert the required options.
+        ( set +o pipefail; yes "" | make ARCH=sh CROSS_COMPILE="$cc" oldconfig ) > "$BB_DIR/config.log" 2>&1 || {
+            cat "$BB_DIR/config.log" >&2
+            exit 1
+        }
         for option in CONFIG_ASH_TEST CONFIG_TEST CONFIG_TEST1; do
             grep -Fx "$option=y" .config
         done

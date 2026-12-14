@@ -228,6 +228,7 @@ jobs:
             build/exqlem-evidence/
             build/exqlem-loader/
             build/linux/busybox-dp5/build.log
+            build/linux/busybox-dp5/config.log
             build/linux/out-dp5/kbuild/.config
           if-no-files-found: warn
 

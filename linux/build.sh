@@ -123,7 +123,8 @@ do_kernel() {
     [ -x "$BR_OUT/host/bin/sh4aeb-buildroot-linux-musl-gcc" ] || { echo "toolchain が無い: $BR_OUT(先に bash linux/build.sh toolchain。または LX に作成済みの場所を指定)" >&2; exit 1; }
     if [ ! -d "$KSRC/arch/sh/boards/mach-$BOARD" ] ||
        [ ! -f "$KSRC/.exword-patches" ] ||
-       ! sha256sum --status -c "$KSRC/.exword-patches"; then
+       ! sha256sum --status -c "$KSRC/.exword-patches" ||
+       ! sha256sum "$HERE"/patches/*.patch | cmp -s "$KSRC/.exword-patches" -; then
         prep_kernel
     fi
     cd "$KSRC"
@@ -290,6 +291,12 @@ EOF
             grep -Fx "CONFIG_$option=y" "$OUT/kbuild/.config"
         done
         grep -Fx "CONFIG_MEMORY_SIZE=$x11_ram" "$OUT/kbuild/.config"
+        if [ "$DP5_X11_RAM" = 4 ]; then
+            grep -Fx CONFIG_4KSTACKS=y "$OUT/kbuild/.config"
+            grep -Fx CONFIG_SCHED_STACK_END_CHECK=y "$OUT/kbuild/.config"
+            ! grep -Fx CONFIG_EFI_PARTITION=y "$OUT/kbuild/.config"
+            ! grep -Fx CONFIG_ETHTOOL_NETLINK=y "$OUT/kbuild/.config"
+        fi
         grep -Fx "slink /bin/kill busybox 0777 0 0" "$INITRAMFS_SRC"
         ! grep -Eq "^file /bin/(busybox|ccapps|ccomp-x11) " "$INITRAMFS_SRC" || exit 1
     fi

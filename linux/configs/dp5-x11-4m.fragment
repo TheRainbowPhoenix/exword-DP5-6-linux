@@ -9,3 +9,14 @@ CONFIG_BASE_SMALL=y
 # CONFIG_SYSFS is not set
 # musl mallocng can discard freed anonymous pages rather than retain them.
 CONFIG_ADVISE_SYSCALLS=y
+
+# SH supports 4 KiB stacks. Check for corruption on scheduling.
+CONFIG_DEBUG_KERNEL=y
+CONFIG_4KSTACKS=y
+CONFIG_SCHED_STACK_END_CHECK=y
+CONFIG_DEBUG_STACK_USAGE=y
+# Core UNIX sockets do not need ethtool, GPT or POSIX interval timers.
+CONFIG_PARTITION_ADVANCED=y
+# CONFIG_EFI_PARTITION is not set
+# CONFIG_ETHTOOL_NETLINK is not set
+# CONFIG_POSIX_TIMERS is not set

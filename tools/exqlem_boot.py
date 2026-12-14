@@ -286,6 +286,10 @@ def wait_console(qmp, out, glyphs, predicate, name, timeout):
             with history.open("a") as log:
                 log.write(text+"\n---\n")
             last = text
+        if "Kernel panic - not syncing" in text or "Out of memory and no killable processes" in text:
+            qmp.shot(out, "linux-kernel-panic")
+            (out / "linux-kernel-panic.txt").write_text(text)
+            raise RuntimeError("guest kernel panic:\n" + text)
         if name == "linux-userspace" and ("EXQLEM USERSPACE CHECK FAILED" in text or
                                           "DP5 STORAGE INIT FAILED" in text or
                                           "[: not found" in text):

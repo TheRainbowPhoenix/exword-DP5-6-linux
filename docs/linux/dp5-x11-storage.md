@@ -179,3 +179,25 @@ The Azur fragment shader expands RGB332 to the physical RGB565 panel;
 6 and 8 MiB retain native RGB565. Both CATWM/st use actual visual masks.
 The host tests require both root formats and real X11/vi behavior; the
 4 MiB guest must still demonstrate the entire session, with no swap.
+
+## CI 49310660004 recovery
+
+The 6/8 MiB images reached BusyBox and matched BPB + DP5X11 sector
+fingerprints, but stock firmware created an empty CASIO directory on the
+writable card. The retained 6 MiB image differed in exactly four sectors:
+both FAT copies, root, and directory cluster. CI pre-creates CASIO, retains
+the exact fingerprint checks, and requires all sectors outside /data to
+remain unchanged.
+
+The 4 MiB image panicked before userspace. A local ExQlem replay of the
+exact CI artifact and the printk text ring resolved the stack trace to
+copy_process -> kernel_clone -> kernel_thread -> kthreadd.
+Managed zone was 1724 KiB, kernel stacks 120 KiB, unreclaimable slab
+556 KiB, buddy free 104 KiB, PCP free 204 KiB, min watermark 164 KiB.
+The 4 MiB profile tries SH 4 KiB stacks with scheduler corruption checks
+and stack usage diagnostics, a 64 KiB allocator minimum, a bounded PCP
+fraction (64), no ethtool netlink/GPT/POSIX interval timers. The 6/8 MiB
+profiles retain their default allocator and stack policies. These are
+experimental choices, not a proven 4 MiB boot or desktop. The 4 MiB
+physical kernel must not be used until stack-depth and storage tests pass.
+CI now fails immediately on a kernel panic instead of waiting 360 seconds.

@@ -1,0 +1,37 @@
+--- a/mm/page_alloc.c
++++ b/mm/page_alloc.c
+@@ -6049,7 +6049,12 @@
+ #endif
+ }
+ 
+-static int percpu_pagelist_high_fraction;
++#if defined(CONFIG_SH_DP5_STORAGE) && CONFIG_MEMORY_SIZE <= 0x00400000
++/* Keep free pages available to the buddy in the UP 4 MiB profile. */
++static int percpu_pagelist_high_fraction = 64;
++#else
++static int percpu_pagelist_high_fraction;
++#endif
+ static int zone_highsize(struct zone *zone, int batch, int cpu_online,
+ 			 int high_fraction)
+ {
+@@ -6606,9 +6611,17 @@
+ 	int new_min_free_kbytes;
+ 
+ 	lowmem_kbytes = nr_free_buffer_pages() * (PAGE_SIZE >> 10);
+-	new_min_free_kbytes = int_sqrt(lowmem_kbytes * 16);
+-
+-	if (new_min_free_kbytes > user_min_free_kbytes)
++	new_min_free_kbytes = int_sqrt(lowmem_kbytes * 16);
++
++#if defined(CONFIG_SH_DP5_STORAGE) && CONFIG_MEMORY_SIZE <= 0x00400000
++	/* Preserve a nonzero 64 KiB reserve (16 base pages) on this UP,
++	 * non-networked storage profile. Never bypass watermark checks. */
++	if (user_min_free_kbytes < 0) {
++		min_free_kbytes = 64;
++		return;
++	}
++#endif
++	if (new_min_free_kbytes > user_min_free_kbytes)
+ 		min_free_kbytes = clamp(new_min_free_kbytes, 128, 262144);
+ 	else
+ 		pr_warn("min_free_kbytes is not updated to %d because user defined value %d is preferred\n",

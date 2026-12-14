@@ -16,6 +16,10 @@ def verify(original, written):
     data_start, data_count = struct.unpack_from("<II", old, 470)
     assert app_start and app_count and data_start and data_count
     assert data_start >= app_start + app_count and (data_start + data_count)*512 <= len(new)
+    # Firmware's empty CASIO directory is already in the original fixture.
+    # Nothing outside the dedicated writable partition may change.
+    assert old[:data_start*512] == new[:data_start*512], "read-only apps/MBR changed"
+    assert old[(data_start+data_count)*512:] == new[(data_start+data_count)*512:], "sectors beyond /data changed"
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         def extract(image, lba, path, target):

@@ -234,6 +234,8 @@ jobs:
           mkfs.fat -C -F 16 -h 2048 "$out/fat.img" 16384
           mmd -i "$out/fat.img" ::DP5X11
           mcopy -i "$out/fat.img" "$out/storage/DP5X11/"* ::DP5X11/
+          # Stock Casio firmware creates CASIO on writable cards before Linux.
+          mmd -i "$out/fat.img" ::CASIO
           mkfs.fat -C -F 12 -h 34816 "$out/data.img" 4096
           python3 tools/mk_dp5_sd_fixture.py "$out/fat.img" "$out/sd.img" --data "$out/data.img"
           python3 tools/dp5_sd_inspect.py "$out/sd.img" | tee "$out/sd-expected.json"

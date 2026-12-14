@@ -1,0 +1,63 @@
+name: Fetch ExQlem testing release and stock fixture
+description: Resolve the mutable testing asset by digest, cache the ZIP and unpack its distribution.
+runs:
+  using: composite
+  steps:
+    - name: Resolve current ExQlem release digest
+      id: release
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p artifacts
+        curl --fail --silent --show-error --location --retry 3 \
+          https://api.github.com/repos/TheRainbowPhoenix/ExQlem/releases/tags/testing \
+          -o artifacts/exqlem-release.json
+        python3 - <<'PY'
+        import json, os, re
+        from pathlib import Path
+        release = json.loads(Path("artifacts/exqlem-release.json").read_text())
+        assets = [a for a in release["assets"] if a["browser_download_url"] == os.environ["QEMU_URL"]]
+        if len(assets) != 1:
+            raise SystemExit("Expected exactly one published ExQlem Linux asset")
+        asset = assets[0]
+        digest = asset.get("digest") or ""
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+            raise SystemExit("Published ExQlem asset has no valid SHA-256 digest")
+        print(f"ExQlem release asset {asset['id']}, {asset['size']} bytes, {digest}")
+        with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+            print("sha256=" + digest[7:], file=out)
+        PY
+    - uses: actions/cache/restore@v4
+      id: emulator-cache
+      with:
+        path: artifacts/exqlem.zip
+        key: ${{ runner.os }}-${{ runner.arch }}-exqlem-release-v1-${{ steps.release.outputs.sha256 }}
+    - name: Download or validate cached release and extract both layers
+      shell: bash
+      env:
+        QEMU_SHA256: ${{ steps.release.outputs.sha256 }}
+      run: |
+        set -euo pipefail
+        if ! echo "$QEMU_SHA256  artifacts/exqlem.zip" | sha256sum --status -c; then
+          curl --fail --location --retry 3 "$QEMU_URL" -o artifacts/exqlem.zip.part
+          echo "$QEMU_SHA256  artifacts/exqlem.zip.part" | sha256sum -c
+          mv artifacts/exqlem.zip.part artifacts/exqlem.zip
+        fi
+        echo "$QEMU_SHA256  artifacts/exqlem.zip" | sha256sum -c
+        bash tools/unpack_exqlem.sh artifacts/exqlem.zip artifacts/exqlem
+    - uses: actions/cache/save@v4
+      if: steps.emulator-cache.outputs.cache-hit != 'true'
+      with:
+        path: artifacts/exqlem.zip
+        key: ${{ steps.emulator-cache.outputs.cache-primary-key }}
+    - name: Download and verify the pinned fixture
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p artifacts/fixture
+        curl --fail --location --retry 3 "$FIXTURE_URL" -o artifacts/fixture.zip
+        echo "$FIXTURE_SHA256  artifacts/fixture.zip" | sha256sum -c
+        unzip -q artifacts/fixture.zip -d artifacts/fixture
+        rom=$(find artifacts/fixture -type f -name ROM32A.BIN -print -quit)
+        : "${rom:?ROM32A.BIN missing from stock fixture}"
+        test -s "$(dirname "$(dirname "$rom")")/store/DRV0/admini.inf"

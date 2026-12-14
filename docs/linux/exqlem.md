@@ -48,3 +48,11 @@ payload bytes at physical 0x0c800000 and guest-written SR/MMUCR/CCR after
 entry. This makes failures in packaging, UI or MMU handoff visible without
 waiting for a full Buildroot build. It never counts as a Linux boot.
 The toolchain cache is saved immediately after successful creation.
+
+Both emulator jobs use the shared fetch-exqlem action. It resolves the current
+`testing` release asset's SHA-256 from GitHub on each run, caches the verified
+ZIP by that digest, and extracts the enclosed `ExQlem-linux-x86_64.tar.gz`.
+Replacing the release asset automatically selects a new cache key. The action
+checks the executable, plugin and QEMU data directory and runs `--version`
+before caching. The full boot job performs these checks before the Linux build;
+the pinned stock fixture is downloaded and verified independently.

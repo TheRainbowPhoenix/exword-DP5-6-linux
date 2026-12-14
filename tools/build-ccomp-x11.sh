@@ -42,6 +42,8 @@ s=s.replace('"rgb:bc/57/66"','"#2bb8a3"').replace('"rgb:88/88/88"','"#557180"')
 c.write_text(s)
 c=p/"catwm.c"
 s=c.read_text()
+# The inline geometry probe uses strcmp; do not rely on transitive headers.
+s='#include <string.h>\n'+s
 a=s.index("unsigned long getcolor(const char* color) {")
 b=s.index("\n}",a)+2
 s=s[:a]+'''unsigned long getcolor(const char* color) {
@@ -193,7 +195,7 @@ for client in xprobe; do
     "$cc" -std=gnu11 -Os -ffunction-sections -fdata-sections "${client_cflags[@]}" \
         -Dmain="${client}_main" -c "$src/$client.c" -o "$out/$client.o"
 done
-"$cc" -std=gnu11 -Os -ffunction-sections -fdata-sections "${client_cflags[@]}" \
+"$cc" -std=gnu11 -Os -ffunction-sections -fdata-sections -Werror=implicit-function-declaration "${client_cflags[@]}" \
     -Dmain=catwm_main -c "$out/catwm-src/catwm.c" -o "$out/catwm.o"
 # Compile real historical suckless st, not the in-house cterm demo.
 mkdir -p "$out/st-src"

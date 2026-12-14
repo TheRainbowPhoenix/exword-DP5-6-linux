@@ -38,9 +38,10 @@ if [ "${DP5_X11:-0}" = 1 ]; then
     DP5_X11_STORAGE=1
     DP5_X11_RAM=${DP5_X11_RAM:-8}
     case "$DP5_X11_RAM" in
+        4) x11_ram=0x00400000 ;;
         6) x11_ram=0x00600000 ;;
         8) x11_ram=0x00800000 ;;
-        *) echo 'DP5_X11_RAM must be 6 or 8 (physical maximum)' >&2; exit 2 ;;
+        *) echo 'DP5_X11_RAM must be 4, 6 or 8 (physical maximum)' >&2; exit 2 ;;
     esac
 fi
 # External X11 is opt-in; its default memory budget is eight MiB.
@@ -258,6 +259,9 @@ EOF
     if [ "$BOARD" = dp5 ] && [ "${DP5_X11:-0}" = 1 ]; then
         "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT/kbuild" "$OUT/kbuild/.config" "$HERE/configs/dp5-x11.fragment" > /dev/null
         "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT/kbuild" "$OUT/kbuild/.config" "$HERE/configs/dp5-x11-storage.fragment" > /dev/null
+        if [ "$DP5_X11_RAM" = 4 ]; then
+            "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT/kbuild" "$OUT/kbuild/.config" "$HERE/configs/dp5-x11-4m.fragment" > /dev/null
+        fi
         "$KSRC/scripts/config" --file "$OUT/kbuild/.config" --set-val MEMORY_SIZE "$x11_ram"
     fi
     echo "CONFIG_INITRAMFS_SOURCE=\"$INITRAMFS_SRC\"" >> "$OUT/kbuild/.config"

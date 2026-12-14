@@ -549,7 +549,7 @@ def main():
     parser.add_argument("--ccomp", action="store_true")
     parser.add_argument("--x11", action="store_true",
                         help="test independent TinyX/CATWM graphical profile")
-    parser.add_argument("--ram-mib", type=int, choices=(6,8), default=8, help="match configured Linux RAM and VRAM address")
+    parser.add_argument("--ram-mib", type=int, choices=(4,6,8), default=8, help="match configured Linux RAM and VRAM address")
     parser.add_argument("--sd-image", type=Path, help="disposable native SDHI backing image; requires --x11")
     parser.add_argument("--fugue-fixture", type=Path,
                         help="emulator-only synthetic storage above the guest RAM; requires --x11")

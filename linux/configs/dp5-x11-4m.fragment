@@ -1,0 +1,11 @@
+# Experimental 4 MiB target. Keep the actual SH MMU, ELF paging, FAT,
+# UNIX sockets, PTYs, printk and PSS accounting; no outside-guest RAM.
+# BASE_SMALL reduces static kernel hash/table sizes when BASE_FULL is off.
+# CONFIG_BASE_FULL is not set
+CONFIG_BASE_SMALL=y
+# CONFIG_NETWORK_FILESYSTEMS is not set
+# CONFIG_TMPFS is not set
+# CONFIG_SHMEM is not set
+# CONFIG_SYSFS is not set
+# musl mallocng can discard freed anonymous pages rather than retain them.
+CONFIG_ADVISE_SYSCALLS=y

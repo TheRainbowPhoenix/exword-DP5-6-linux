@@ -20,7 +20,7 @@
 
 #define MAX_CLIENTS 5
 #define OSK_Y 216
-#define IO_SIZE 2048
+#define IO_SIZE 1024
 #define CHECK(call) do { if ((call)!=TINYX_OK) goto fail; } while (0)
 static tinyx_server *server;
 static tinyx_framebuffer_info fb;
@@ -282,7 +282,7 @@ static void accept_peer(void)
     if(fd<0)return;
     for(int i=0;i<MAX_CLIENTS;i++)if(peers[i].fd<0){
         tinyx_client_config c;tinyx_client_config_init(&c);
-        c.input_buffer_limit=32*1024;c.output_buffer_limit=64*1024;
+        c.input_buffer_limit=16*1024;c.output_buffer_limit=32*1024;
         if(tinyx_client_open(server,&c,&peers[i].client)==TINYX_OK){peers[i].fd=fd;return;}
         break;
     }

@@ -2,9 +2,9 @@ name: DP5 Linux on ExQlem
 
 on:
   push:
-    branches: [prototype/dp5-x11]
+    branches: [dp5-lowmem]
   pull_request:
-    branches: [prototype/dp5-x11]
+    branches: [dp5-lowmem]
   workflow_dispatch:
 
 permissions:
@@ -38,8 +38,8 @@ jobs:
         run: python3 tools/test_exqlem_supervisor.py -v
       - uses: actions/checkout@v4
         with:
-          repository: pgavlin/tinyx
-          ref: db4a12b4d2ca65420432ad59f62200a42a4556e3
+          repository: TheRainbowPhoenix/tinyx-exword
+          ref: c908324d13e0331c8148cfeb9c3eb6e5eb6ec380
           path: build/x11-src/tinyx
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -126,7 +126,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ram: [8, 6]
+        ram: [8, 6, 4]
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -178,8 +178,8 @@ jobs:
           key: ${{ steps.toolchain-cache.outputs.cache-primary-key }}
       - uses: actions/checkout@v4
         with:
-          repository: pgavlin/tinyx
-          ref: db4a12b4d2ca65420432ad59f62200a42a4556e3
+          repository: TheRainbowPhoenix/tinyx-exword
+          ref: c908324d13e0331c8148cfeb9c3eb6e5eb6ec380
           path: build/x11-src/tinyx
           persist-credentials: false
       - uses: actions/checkout@v4

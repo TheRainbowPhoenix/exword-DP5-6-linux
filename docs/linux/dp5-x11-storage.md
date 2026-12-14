@@ -139,3 +139,15 @@ be measured in the new CI run. No additional frame buffer or swap is used.
 A 40-bit dirty-row bitmap avoids rasterising all 40 rows on ordinary console
 writes. Scrolling and graphics release invalidate the full text screen;
 failed DMA leaves the affected row pending for the next refresh.
+
+## dp5-lowmem: experimental 4 MiB branch
+
+The known-good 6/8 MiB branch remains at 12e8ee2928fe9b45ac1543aee5496fc9ac64583b. The low-memory branch
+pins TheRainbowPhoenix/tinyx-exword c908324d13e0331c8148cfeb9c3eb6e5eb6ec380; the RGB565 backend,
+font subset and resource table changes live in that fork. Its fixed and
+cursor fonts are the only built-in fonts, and its core resource allocator
+supports 16 slots and 16-bucket initial hash tables. The embedder starts
+with 1 KiB I/O buffers and smaller client queues. CI builds 4, 6 and 8 MiB
+independently. The 4 MiB profile additionally requests small kernel tables,
+ramfs rather than tmpfs, no sysfs or network filesystems and madvise support.
+These are experimental changes: no 4 MiB boot or desktop has been verified.

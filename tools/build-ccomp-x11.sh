@@ -12,17 +12,16 @@ tiny="$sources/tinyx"
 wm="$sources/catwm"
 st="$sources/st"
 mkdir -p "$out"
-test "$(git -C "$tiny" rev-parse HEAD)" = db4a12b4d2ca65420432ad59f62200a42a4556e3
+test "$(git -C "$tiny" rev-parse HEAD)" = c908324d13e0331c8148cfeb9c3eb6e5eb6ec380
 test "$(git -C "$wm" rev-parse HEAD)" = 3b07872258a275fa013257b2c82206a6f4070e5e
 test "$(git -C "$st" rev-parse HEAD)" = 223909e008bae6fce33cc1ad72e8480fc36805ca
-# The memory-display backend has compile-time root-format constants.
-# Work from a pristine pinned archive so repeated builds are deterministic.
+# Native low-memory EX-word fork, pinned to an exact tested revision.
+# Work from a pristine archive so repeated builds are deterministic.
 rm -rf "$out/tinyx-src"
 mkdir -p "$out/tinyx-src"
 git -C "$tiny" archive HEAD | tar -xf - -C "$out/tinyx-src"
 tiny="$out/tinyx-src"
-python3 "$src/patch-tinyx.py" "$tiny"
-python3 "$src/trim-fixed-font.py" "$tiny"
+# RGB565, fonts and resource allocation now live directly in the fork.
 # CATWM upstream source stays pinned. Small target configuration only:
 # smaller borders/gaps, integer master ratio, a local terminal command.
 mkdir -p "$out/catwm-src"

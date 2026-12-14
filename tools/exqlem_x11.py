@@ -55,8 +55,8 @@ def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8):
     # On a 50 MHz guest, file-backed instruction faults can delay input.
     # Require the actual editor repaint before testing the overlay; a
     # keyboard toggle is sent once and must visibly change the panel.
-    key_gap = .8 if ram_mib == 6 else .3
-    key_hold = .6 if ram_mib == 6 else .25
+    key_gap = .8 if ram_mib <= 6 else .3
+    key_hold = .6 if ram_mib <= 6 else .25
     for k in "icc":qmp.press(k,key_gap,hold=key_hold)
     before,_=wait_damage(qmp,out,"x11-before-keyboard",base)
     qmp.press("f12",.5,hold=key_hold)

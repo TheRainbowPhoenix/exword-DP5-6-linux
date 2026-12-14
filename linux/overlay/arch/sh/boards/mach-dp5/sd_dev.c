@@ -8,6 +8,9 @@
 #include <linux/delay.h>
 #include <linux/highmem.h>
 #include <linux/init.h>
+#include <linux/capability.h>
+#include <linux/miscdevice.h>
+#include <linux/mutex.h>
 #include <linux/io.h>
 #include <linux/kernel.h>
 #include <linux/spinlock.h>
@@ -280,7 +283,7 @@ static const struct block_device_operations sd_ops = {
     .submit_bio = sd_submit,
 };
 
-static int __init dp5_sd_init(void)
+static int dp5_sd_register(void)
 {
     struct queue_limits limits = {
         .logical_block_size = 512,
@@ -323,5 +326,48 @@ unregister:
 free_wq:
     destroy_workqueue(sd_wq);
     return rc;
+}
+/* At 4 MiB add_disk() scans the MBR while init memory is still reserved.
+ * Only create this tiny control node during initcalls. PID 1 opens it
+ * after free_initmem(), before it needs /dev/dp5sd1. The operation is
+ * serialized and idempotent, and cannot be triggered by an unprivileged user. */
+#ifdef CONFIG_SH_DP5_LOWRAM
+static DEFINE_MUTEX(sd_start_lock);
+static bool sd_started;
+static int sd_ctl_open(struct inode *inode, struct file *file)
+{
+    int rc = 0;
+    if (!capable(CAP_SYS_ADMIN))
+        return -EPERM;
+    mutex_lock(&sd_start_lock);
+    if (!sd_started) {
+        rc = dp5_sd_register();
+        if (!rc)
+            sd_started = true;
+    }
+    mutex_unlock(&sd_start_lock);
+    return rc;
+}
+static const struct file_operations sd_ctl_ops = {
+    .open = sd_ctl_open,
+    .llseek = no_llseek,
+};
+static struct miscdevice sd_ctl = {
+    .minor = MISC_DYNAMIC_MINOR,
+    .name = "dp5sdctl",
+    .fops = &sd_ctl_ops,
+    .mode = 0600,
+};
+#endif
+static int __init dp5_sd_init(void)
+{
+#ifdef CONFIG_SH_DP5_LOWRAM
+    if (!enabled)
+        return 0;
+    pr_info("dp5sd: registration deferred until PID 1\n");
+    return misc_register(&sd_ctl);
+#else
+    return dp5_sd_register();
+#endif
 }
 device_initcall(dp5_sd_init);

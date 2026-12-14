@@ -1,4 +1,5 @@
-# ExQlem-only USB device network profile, no USB host.
+# Experimental DP5 USB device network profile, no USB host.
+# Hardware function block is enabled only with explicit dp5.usbnet=1 on physical devices.
 CONFIG_NET=y
 CONFIG_INET=y
 CONFIG_NETDEVICES=y

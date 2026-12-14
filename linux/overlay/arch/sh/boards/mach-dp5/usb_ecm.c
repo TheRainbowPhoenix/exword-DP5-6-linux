@@ -7,6 +7,9 @@
  * Not a general-purpose UDC or validated real-hardware driver.
  */
 #include <linux/init.h>
+#include <linux/capability.h>
+#include <linux/miscdevice.h>
+#include <linux/mutex.h>
 #include <linux/io.h>
 #include <linux/netdevice.h>
 #include <linux/etherdevice.h>
@@ -110,6 +113,13 @@ struct dp5_ecm {
 	u8 frame[ETH_FRAME_LEN];
 };
 static struct dp5_ecm *ecm;
+static bool usb_enabled = IS_ENABLED(CONFIG_SH_DP5_EXQLEM) && !IS_ENABLED(CONFIG_SH_DP5_STORAGE);
+static int __init usb_param(char *arg)
+{
+	usb_enabled = !strcmp(arg, "1");
+	return 1;
+}
+__setup("dp5.usbnet=", usb_param);
 
 static void pipe_config(unsigned int pipe, u16 cfg, unsigned int buf)
 {
@@ -372,11 +382,13 @@ static const struct net_device_ops ops = {
 	.ndo_set_mac_address = eth_mac_addr,
 };
 
-static int __init dp5_ecm_init(void)
+static int dp5_ecm_register(void)
 {
 	struct net_device *dev;
 	int err;
 
+	if (!usb_enabled)
+		return -ENODEV;
 	BUILD_BUG_ON(sizeof(config) != 73);
 	dev = alloc_etherdev(sizeof(struct dp5_ecm));
 	if (!dev)
@@ -415,5 +427,45 @@ static int __init dp5_ecm_init(void)
 	mod_timer(&ecm->poll, jiffies + 1);
 	pr_info("dp5: USB CDC ECM function usb0 (experimental)\n");
 	return 0;
+}
+/* Physical use is explicitly opt-in: the FIFO setup is only validated
+ * in ExQlem. Delay device allocation on the 4 MiB profile. */
+#ifdef CONFIG_SH_DP5_LOWRAM
+static DEFINE_MUTEX(usb_start_lock);
+static bool usb_started;
+static int usb_ctl_open(struct inode *inode, struct file *file)
+{
+	int rc = 0;
+	if (!capable(CAP_SYS_ADMIN))
+		return -EPERM;
+	mutex_lock(&usb_start_lock);
+	if (!usb_started) {
+		rc = dp5_ecm_register();
+		if (!rc)
+			usb_started = true;
+	}
+	mutex_unlock(&usb_start_lock);
+	return rc;
+}
+static const struct file_operations usb_ctl_ops = {
+	.open = usb_ctl_open,
+	.llseek = no_llseek,
+};
+static struct miscdevice usb_ctl = {
+	.minor = MISC_DYNAMIC_MINOR,
+	.name = "dp5usbctl",
+	.fops = &usb_ctl_ops,
+	.mode = 0600,
+};
+#endif
+static int __init dp5_ecm_init(void)
+{
+	if (!usb_enabled)
+		return 0;
+#ifdef CONFIG_SH_DP5_LOWRAM
+	return misc_register(&usb_ctl);
+#else
+	return dp5_ecm_register();
+#endif
 }
 device_initcall(dp5_ecm_init);

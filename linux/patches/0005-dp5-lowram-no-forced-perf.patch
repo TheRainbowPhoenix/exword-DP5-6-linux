@@ -1,0 +1,27 @@
+--- a/arch/sh/Kconfig
++++ b/arch/sh/Kconfig
+@@ -69,7 +69,7 @@
+ 	select OLD_SIGACTION
+ 	select OLD_SIGSUSPEND
+ 	select PCI_DOMAINS if PCI
+-	select PERF_EVENTS
++	select PERF_EVENTS if !SH_DP5_LOWRAM
+ 	select PERF_USE_VMALLOC
+ 	select RTC_LIB
+ 	select SPARSE_IRQ
+--- a/arch/sh/boards/Kconfig
++++ b/arch/sh/boards/Kconfig
+@@ -1,7 +1,13 @@
+ config SH_DP5_CCOMP
+ 	bool "DP5 ccomp graphics device (experimental)" if SH_DP5
+ 	depends on SH_DP5
+ 	default y if SH_DP5_STORAGE || (SH_DP5_EXQLEM && INET)
++
++config SH_DP5_LOWRAM
++	bool "DP5 experimental four MiB memory profile"
++	depends on SH_DP5_STORAGE
++	help
++	  Defer disk registration and omit SuperH performance events for small RAM.
+ 
+ source "arch/sh/boards/mach-r2d/Kconfig"
+ source "arch/sh/boards/mach-highlander/Kconfig"

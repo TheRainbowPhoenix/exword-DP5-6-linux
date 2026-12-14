@@ -96,6 +96,13 @@ int main(void)
         }
     }
     if (!device[0]) { errno = EINVAL; fatal("missing dp5.apps=/dev/..."); }
+    if (!strncmp(device, "/dev/dp5sd", 10) &&
+        access("/dev/dp5sdctl", F_OK) == 0) {
+        dprintf(1, "DP5 SD REGISTER AFTER INITMEM\n");
+        fd = open("/dev/dp5sdctl", O_RDONLY);
+        if (fd < 0) fatal("dp5sdctl");
+        close(fd);
+    }
     if (stat(device, &st)) fatal(device);
     if (!S_ISBLK(st.st_mode)) { errno = ENOTBLK; fatal(device); }
     dprintf(1,"DP5 STORAGE DEVICE %s\n",device);

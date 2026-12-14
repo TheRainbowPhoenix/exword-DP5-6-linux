@@ -37,6 +37,8 @@ if [ "${DP5_X11:-0}" = 1 ]; then
     [ "${DP5_X11_STORAGE:-1}" = 1 ] || { echo 'X11 requires file-backed applications' >&2; exit 2; }
     DP5_X11_STORAGE=1
     DP5_X11_RAM=${DP5_X11_RAM:-8}
+    # Networking is the default for the experimental 4 MiB target.
+    if [ "$DP5_X11_RAM" = 4 ]; then DP5_USB_NET=${DP5_USB_NET:-1}; fi
     case "$DP5_X11_RAM" in
         4) x11_ram=0x00400000 ;;
         6) x11_ram=0x00600000 ;;
@@ -185,6 +187,15 @@ slink /bin/ccomp-x11 /apps/dp5x11/ccserver.bin 0777 0 0
 slink /bin/ccapps /apps/dp5x11/ccapps.bin 0777 0 0
 file /bin/x11-mount $HERE/rootfs-dp5/x11-mount 0755 0 0
 EOF
+                if [ "${DP5_USB_NET:-0}" = 1 ]; then
+                    cat >> "$INITRAMFS_SRC" <<EOF
+dir /www 0755 0 0
+dir /www/cgi-bin 0755 0 0
+file /www/cgi-bin/probe $HERE/rootfs-dp5/usb-probe 0755 0 0
+file /bin/usbnet $HERE/rootfs-dp5/usbnet 0755 0 0
+file /bin/usbnet-test $HERE/rootfs-dp5/usbnet-test 0755 0 0
+EOF
+                fi
                 cat >> "$INITRAMFS_SRC" <<EOF
 dir /tmp 01777 0 0
 slink /bin/catwm ccapps 0777 0 0
@@ -260,7 +271,7 @@ EOF
     fi
     make O="$OUT/kbuild" tinyconfig
     "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT/kbuild" "$OUT/kbuild/.config" "$HERE/configs/$BOARD.fragment" > /dev/null
-    if [ "$BOARD" = dp5 ] && [ "${DP5_EXQLEM:-0}" = 1 ] && [ "${DP5_USB_NET:-0}" = 1 ]; then
+    if [ "$BOARD" = dp5 ] && [ "${DP5_USB_NET:-0}" = 1 ]; then
         "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT/kbuild" "$OUT/kbuild/.config" "$HERE/configs/dp5-usbnet.fragment" > /dev/null
     fi
     if [ "$BOARD" = dp5 ] && [ "${DP5_X11:-0}" = 1 ]; then
@@ -292,10 +303,17 @@ EOF
         done
         grep -Fx "CONFIG_MEMORY_SIZE=$x11_ram" "$OUT/kbuild/.config"
         if [ "$DP5_X11_RAM" = 4 ]; then
+            grep -Fx CONFIG_SH_DP5_LOWRAM=y "$OUT/kbuild/.config"
+            ! grep -Fx CONFIG_PERF_EVENTS=y "$OUT/kbuild/.config" || exit 1
             grep -Fx CONFIG_4KSTACKS=y "$OUT/kbuild/.config"
             grep -Fx CONFIG_SCHED_STACK_END_CHECK=y "$OUT/kbuild/.config"
             ! grep -Fx CONFIG_EFI_PARTITION=y "$OUT/kbuild/.config"
             ! grep -Fx CONFIG_ETHTOOL_NETLINK=y "$OUT/kbuild/.config"
+        fi
+        if [ "${DP5_USB_NET:-0}" = 1 ]; then
+            grep -Fx CONFIG_INET=y "$OUT/kbuild/.config"
+            grep -Fx CONFIG_POSIX_TIMERS=y "$OUT/kbuild/.config"
+            if [ "$DP5_X11_RAM" = 4 ]; then grep -Fx CONFIG_INET_TABLE_PERTURB_ORDER=10 "$OUT/kbuild/.config"; fi
         fi
         grep -Fx "slink /bin/kill busybox 0777 0 0" "$INITRAMFS_SRC"
         ! grep -Eq "^file /bin/(busybox|ccapps|ccomp-x11) " "$INITRAMFS_SRC" || exit 1

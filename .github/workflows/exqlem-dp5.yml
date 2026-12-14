@@ -127,6 +127,9 @@ jobs:
           grep -Fx CONFIG_TELNETD=y build/linux/busybox-dp5/busybox.config
           grep -Fx CONFIG_FEATURE_DEVPTS=y build/linux/busybox-dp5/busybox.config
           grep -Fx CONFIG_FEATURE_SH_MATH=y build/linux/busybox-dp5/busybox.config
+          for option in IFCONFIG FEATURE_IFCONFIG_STATUS IP FEATURE_IP_ADDRESS FEATURE_IP_ROUTE ROUTE PING FEATURE_FANCY_PING NSLOOKUP FEATURE_NSLOOKUP_BIG TELNET NC_EXTRA WGET FEATURE_WGET_TIMEOUT TIMEOUT NETSTAT; do
+            grep -Fx "CONFIG_$option=y" build/linux/busybox-dp5/busybox.config
+          done
           cross=build/linux/out-br/host/bin/sh4aeb-buildroot-linux-musl-
           "${cross}nm" -n build/linux/out-dp5/kbuild/arch/sh/boot/compressed/vmlinux > build/exqlem-loader/compressed.nm
           python3 loader-dp5/scripts/check_layout.py --exqlem \

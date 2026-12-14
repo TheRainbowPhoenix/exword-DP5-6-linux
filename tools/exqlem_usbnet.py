@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Real guest USB descriptors -> ExQlem bridge -> Linux vhci/cdc_ether -> IP.
-No socket forwarding, QEMU netdev, synthetic descriptor or host-side server.
+No socket forwarding, QEMU netdev or synthetic descriptor. Outbound test
+uses a distinct routed namespace hosting bounded DNS/HTTP/TCP services.
 """
 import argparse
 import json
@@ -35,7 +36,7 @@ def interfaces():
     return found
 
 
-def telnet_probe(token):
+def telnet_probe(token, outbound=False):
     """Tiny Telnet client for an isolated CI-only, explicitly enabled shell.
 
     Refuse negotiation options we don't implement, except server echo/SGA.
@@ -44,11 +45,12 @@ def telnet_probe(token):
     import re
     a = int(token, 16)
     expected = f"DP5-TELNET-{a + 17}".encode()
-    command = f"echo DP5-TELNET-$(({a}+17)); uname -m; exit\r\n".encode()
+    extra = f"/bin/usbnet-test {token}; " if outbound else ""
+    command = f"echo DP5-TELNET-$(({a}+17)); uname -m; {extra}exit\r\n".encode()
     assert expected not in command
     transcript = bytearray()
     pending = bytearray()
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + (120 if outbound else 30)
     sock = None
     while time.monotonic() < deadline:
         try:
@@ -102,6 +104,13 @@ def telnet_probe(token):
     lines = transcript.replace(b"\r", b"").splitlines()
     assert sent and expected in lines and b"sh4a_nofpueb" in lines, transcript
     print("DP5 REMOTE TELNET SHELL PASS")
+    if outbound:
+        for marker in (b"DP5 GATEWAY PING PASS", b"DP5 ROUTED PING PASS",
+                       b"DP5 DNS AND NAME PING PASS", b"DP5 OUTBOUND PASS",
+                       f"DP5 HTTP {token}".encode(), f"DP5 TCP {token}".encode()):
+            assert marker in lines, (marker, transcript)
+        assert b"192.168.77.2" in transcript and b"198.18.0.2" in transcript
+        print("DP5 OUTBOUND GUEST COMMANDS PASS")
 
 
 def verify_usbnet(port, usbip, tools, out, start_telnet):
@@ -124,6 +133,9 @@ def verify_usbnet(port, usbip, tools, out, start_telnet):
     bridge = None
     attached = False
     ns_created = False
+    upstream = "dp5-wan-" + str(os.getpid())
+    upstream_created = False
+    server = None
     # The first and only VBUS connection occurs after Linux reached its shell.
     with socket.create_connection(("127.0.0.1", port), timeout=10) as sock:
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
@@ -212,7 +224,67 @@ def verify_usbnet(port, usbip, tools, out, start_telnet):
             "http_nonce": nonce, "http": "passed",
             "telnet": "passed", "telnet_token": token}, indent=2))
         print("DP5 USB CDC ETHERNET ICMP TCP HTTP AND TELNET PASS", flush=True)
+        # Simulated upstream Ethernet: distinct L3 network, reached only
+        # through actual router forwarding. No access to runner's real LAN.
+        run("sudo", "ip", "netns", "add", upstream)
+        upstream_created = True
+        run("sudo", "ip", "-n", ns, "link", "add", "dp5wan0",
+            "type", "veth", "peer", "name", "dp5srv0", "netns", upstream)
+        run("sudo", "ip", "-n", ns, "addr", "add", "198.18.0.1/24", "dev", "dp5wan0")
+        run("sudo", "ip", "-n", ns, "link", "set", "dp5wan0", "up")
+        run("sudo", "ip", "-n", upstream, "addr", "add", "198.18.0.2/24", "dev", "dp5srv0")
+        run("sudo", "ip", "-n", upstream, "link", "set", "dp5srv0", "up")
+        run("sudo", "ip", "-n", upstream, "link", "set", "lo", "up")
+        run("sudo", "ip", "-n", upstream, "route", "add", "192.168.77.0/24",
+            "via", "198.18.0.1")
+        run(*prefix, "sysctl", "-w", "net.ipv4.ip_forward=1")
+        run("sudo", "ip", "-n", ns, "route", "show")
+        run("sudo", "ip", "-n", upstream, "route", "show")
+        token = secrets.token_hex(4)
+        server_log = out / "usb-upstream-services.jsonl"
+        with server_log.open("w") as log:
+            server = subprocess.Popen(["sudo", "ip", "netns", "exec", upstream,
+                                       sys.executable, "-u",
+                                       str(Path(__file__).with_name("exqlem_upstream.py").resolve()),
+                                       token], stdout=log, stderr=subprocess.STDOUT)
+        deadline = time.monotonic() + 15
+        while '"event": "ready"' not in server_log.read_text():
+            if server.poll() is not None or time.monotonic() >= deadline:
+                raise RuntimeError("upstream DNS/HTTP/TCP services not ready")
+            time.sleep(.2)
+        transcript = run(*prefix, sys.executable, str(Path(__file__).resolve()),
+                         "--outbound-probe", token, timeout=150)
+        (out / "usb-outbound-transcript.txt").write_text(transcript)
+        assert "DP5 OUTBOUND GUEST COMMANDS PASS" in transcript
+        events = [json.loads(line) for line in server_log.read_text().splitlines()]
+        assert any(e.get("event") == "dns" and e.get("peer") == GUEST_IP and
+                   e.get("name") == token + ".dp5.test" and e.get("answer") == "198.18.0.2"
+                   for e in events), events
+        for kind in ("http", "tcp"):
+            assert any(e.get("event") == kind and e.get("peer") == GUEST_IP and
+                       e.get("token") == token for e in events), events
+        (out / "usb-outbound-verified.json").write_text(json.dumps({
+            "guest": GUEST_IP, "gateway": HOST_IP, "upstream": "198.18.0.2",
+            "topology": "USB CDC ECM -> native runner IP forwarding -> isolated veth Ethernet",
+            "ping_gateway": "passed", "ping_routed": "passed",
+            "dns": token + ".dp5.test", "ping_by_name": "passed",
+            "http": "passed", "netcat": "passed", "token": token,
+            "upstream_events": events}, indent=2))
+        print("DP5 GUEST OUTBOUND ROUTED USB IP DNS TCP PASS", flush=True)
     finally:
+        if upstream_created:
+            try:
+                # The service is root-owned in the disposable namespace.
+                for pid in run("sudo", "ip", "netns", "pids", upstream).split():
+                    run("sudo", "kill", "-TERM", pid)
+                if server is not None:
+                    server.wait(timeout=5)
+            except Exception as exc:
+                print("upstream service cleanup:", exc, flush=True)
+            try:
+                run("sudo", "ip", "netns", "del", upstream)
+            except Exception as exc:
+                print("upstream netns cleanup:", exc, flush=True)
         if ns_created:
             try:
                 run("sudo", "ip", "netns", "del", ns)
@@ -241,6 +313,9 @@ def verify_usbnet(port, usbip, tools, out, start_telnet):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--telnet-probe", required=True)
+    modes = parser.add_mutually_exclusive_group(required=True)
+    modes.add_argument("--telnet-probe")
+    modes.add_argument("--outbound-probe")
     args = parser.parse_args()
-    telnet_probe(args.telnet_probe)
+    telnet_probe(args.outbound_probe or args.telnet_probe,
+                 outbound=args.outbound_probe is not None)

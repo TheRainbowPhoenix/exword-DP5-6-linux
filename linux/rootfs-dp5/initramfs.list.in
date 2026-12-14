@@ -25,4 +25,13 @@ slink /bin/ifconfig busybox 0777 0 0
 slink /bin/httpd busybox 0777 0 0
 slink /bin/nc busybox 0777 0 0
 slink /bin/telnetd busybox 0777 0 0
+dir /etc 0755 0 0
+slink /bin/ip busybox 0777 0 0
+slink /bin/route busybox 0777 0 0
+slink /bin/ping busybox 0777 0 0
+slink /bin/nslookup busybox 0777 0 0
+slink /bin/telnet busybox 0777 0 0
+slink /bin/wget busybox 0777 0 0
+slink /bin/timeout busybox 0777 0 0
+slink /bin/netstat busybox 0777 0 0
 file /init @INIT@ 0755 0 0

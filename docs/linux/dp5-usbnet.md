@@ -14,7 +14,7 @@ The stock loader and non-network profiles keep their original framebuffer.
 
 With dp5.usbnet=1, /init configures usb0 as 192.168.77.2/24 and starts
 BusyBox httpd on that address port 8080. Otherwise run usbnet start
-manually. No gateway or forwarding is configured. The HTTP CGI echoes
+manually. No gateway or forwarding is configured by the local-only start command. The HTTP CGI echoes
 a nonce and real kernel architecture and network counters; it executes
 no client-supplied commands. nc is available. For intentional local
 debugging on a trusted USB cable, usbnet telnet starts a plaintext,
@@ -48,3 +48,50 @@ moves the settled interface into the isolated namespace with a stable name.
 ICMP tests cover 56, 470 and 1200 bytes of payload: the 470-byte case
 crosses the exact 512-byte Ethernet/USB packet boundary (including host
 padding and guest ZLP); 1200 bytes requires multiple USB packets.
+
+## Outbound client / host connection sharing
+
+CDC ECM is bidirectional already; PPP would add a second protocol without
+benefit. The guest now has ifconfig, ip addr/link/route, route, ping,
+nslookup, telnet, nc, wget (plain HTTP) and netstat. Enable outbound
+networking explicitly with `usbnet client [DNS_IP]`: it sets the static
+192.168.77.2/24 address, default route via 192.168.77.1 and /etc/resolv.conf.
+DNS defaults to the host's USB address. The host must actually provide a
+resolver and route/NAT; no Internet access is assumed.
+
+On a Linux host using NetworkManager, choose the actual USB interface name:
+
+    sudo nmcli con add type ethernet ifname enx020000007701 con-name dp5-share ipv4.method shared ipv4.addresses 192.168.77.1/24 ipv6.method disabled
+    sudo nmcli con up dp5-share
+
+NetworkManager shared mode configures host-side IPv4 forwarding, NAT and a
+local DNS forwarder (subject to host firewall/network policy). It is an
+optional manual configuration, not part of CI. On the EX-word:
+
+    usbnet client
+    ifconfig usb0
+    ip addr
+    ip route
+    ping -c 3 192.168.77.1
+    nslookup example.org
+    ping -c 3 example.org
+    wget -O - http://HOST_OR_TEST_SERVER:8081/
+    telnet HOST_OR_TEST_SERVER 2324
+
+Only use plaintext telnet with trusted test services. Do not start the
+unauthenticated guest telnetd when sharing a real LAN. The guest's HTTP
+client does not provide verified HTTPS. A host without NetworkManager
+needs an equivalent IPv4 forwarding/NAT and DNS configuration.
+
+CI preserves the green inbound ping/HTTP/telnet test, then constructs a
+second namespace connected to the USB router through a veth pair.
+192.168.77.1 forwards traffic to 198.18.0.0/24; a separate Ethernet
+endpoint 198.18.0.2 serves a nonce-specific DNS A record, HTTP resource
+and TCP challenge. The guest commands run via the already proven
+remote shell and require gateway ping, routed ping, nslookup using
+resolv.conf, ping by hostname, wget and nc. The upstream server logs
+must independently identify the real 192.168.77.2 source and random
+token. No host proxy, public Internet, NAT or QEMU netdev is used in
+CI. Routing is enabled only in the temporary router namespace; both
+namespaces and their services are cleaned up. This tests L3 forwarding,
+not Internet reachability or physical-device compatibility.

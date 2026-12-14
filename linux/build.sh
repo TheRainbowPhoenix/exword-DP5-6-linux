@@ -137,6 +137,7 @@ dir /www 0755 0 0
 dir /www/cgi-bin 0755 0 0
 file /www/cgi-bin/probe $HERE/rootfs-dp5/usb-probe 0755 0 0
 file /bin/usbnet $HERE/rootfs-dp5/usbnet 0755 0 0
+file /bin/usbnet-test $HERE/rootfs-dp5/usbnet-test 0755 0 0
 dir /tmp 01777 0 0
 dir /include 0755 0 0
 dir /lib 0755 0 0

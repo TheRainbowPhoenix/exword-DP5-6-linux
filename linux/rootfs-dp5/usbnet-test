@@ -1,0 +1,27 @@
+#!/bin/sh
+# Deterministic routed-network integration test, not a public Internet test.
+set -e
+token=$1
+case "$token" in
+    ''|*[!0-9a-f]*) exit 2 ;;
+esac
+name=$token.dp5.test
+usbnet client 198.18.0.2
+echo "DP5 OUTBOUND INTERFACE"
+ifconfig usb0
+ip addr show dev usb0
+ip route
+ping -c 2 -W 5 192.168.77.1
+echo "DP5 GATEWAY PING PASS"
+ping -c 2 -W 5 198.18.0.2
+echo "DP5 ROUTED PING PASS"
+nslookup -type=a "$name"
+ping -c 1 -W 5 "$name"
+echo "DP5 DNS AND NAME PING PASS"
+response=$(wget -q -T 12 -O - "http://$name:8081/$token")
+echo "$response"
+[ "$response" = "DP5 HTTP $token" ]
+response=$(echo "$token" | timeout 15 nc -w 8 "$name" 2324)
+echo "$response"
+[ "$response" = "DP5 TCP $token" ]
+echo "DP5 OUTBOUND PASS"

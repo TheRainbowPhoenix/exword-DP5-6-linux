@@ -1,11 +1,20 @@
 #!/bin/sh
-# Private point-to-point USB link. No default route or IP forwarding.
+# USB Ethernet. Local-only by default; client explicitly installs a gateway.
 set -e
 case "$1" in
     start)
         ifconfig usb0 192.168.77.2 netmask 255.255.255.0 up
         httpd -p 192.168.77.2:8080 -h /www
         echo "DP5 USB NET READY 192.168.77.2:8080"
+        ;;
+    client)
+        # Host must supply routing/NAT and a reachable DNS resolver.
+        # Neither forwarding nor an unauthenticated server is enabled here.
+        dns=${2:-192.168.77.1}
+        ifconfig usb0 192.168.77.2 netmask 255.255.255.0 up
+        ip route replace default via 192.168.77.1 dev usb0
+        echo "nameserver $dns" > /etc/resolv.conf
+        echo "DP5 USB CLIENT READY gateway=192.168.77.1 DNS=$dns"
         ;;
     telnet)
         # Explicit local debugging only: no authentication or encryption.
@@ -17,5 +26,5 @@ case "$1" in
         echo "WARNING: unauthenticated root telnet on private USB link"
         telnetd -b 192.168.77.2:2323 -l /bin/sh
         ;;
-    *) echo "usage: usbnet start|telnet"; exit 2 ;;
+    *) echo "usage: usbnet start|client [DNS]|telnet"; exit 2 ;;
 esac

@@ -10,7 +10,12 @@ typedef unsigned short u16;
 typedef unsigned int u32;
 
 #define DP5_RAM_PHYS 0x0C000000u
+#ifdef DP5_EXQLEM
+/* ExQlem exposes 16 MiB. The kernel uses the lower 8 MiB; stage above it. */
+#define DP5_RAM_BYTES 0x01000000u
+#else
 #define DP5_RAM_BYTES 0x00800000u /* 8 MiB */
+#endif
 #define DP5_RAM_P1 0x8C000000u
 #define DP5_RAM_P2 0xAC000000u
 
@@ -22,13 +27,21 @@ typedef unsigned int u32;
 #define DP5_SCREEN_H 320
 
 /* 空き帯(静的な推定): 物理 0x0C253C24 〜 0x0C3A0000。zImage は 4 KiB 境界の 0x0C254000 から置く。 */
+#ifdef DP5_EXQLEM
+#define DP5_BAND_LIMIT_PHYS 0x0CA00000u
+#define DP5_ZIMG_PHYS 0x0C800000u
+#define DP5_ZIMG_P1 0x8C800000u
+#define DP5_ZIMG_P2 0xAC800000u
+#define DP5_STUB_PHYS 0x0C9FF000u
+#define DP5_STUB_P2 0xAC9FF000u
+#else
 #define DP5_BAND_LIMIT_PHYS 0x0C3A0000u
 #define DP5_ZIMG_PHYS 0x0C254000u
 #define DP5_ZIMG_P1 0x8C254000u
 #define DP5_ZIMG_P2 0xAC254000u
-/* stub(位置独立。P2 で実行)は空き帯の最上位の 1 ページ。zImage と展開時の末尾(下の DP5_ZIMG_TAIL)はこの手前に収める。 */
 #define DP5_STUB_PHYS 0x0C39F000u
 #define DP5_STUB_P2 0xAC39F000u
+#endif
 #define DP5_STUB_MAX 0x1000u
 /* zImage のファイルの終わりから、展開スタブの bss・ヒープの終わりまでの余裕(バイト)。ビルド(zImage 794,656 バイト)の実測は 0x155F0(87,536)で、
    余裕を見て 0x20000(128 KiB)とする。実ビルドが上回らないことは scripts/check_layout.py がビルドごとに確かめる。 */

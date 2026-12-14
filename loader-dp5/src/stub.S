@@ -116,7 +116,11 @@ _stub_start:
 .Lsr:      .long 0x500000F0
 .Lvoff:    .long _vecs - .Lself
 .Lram:     .long 0x8C000000
+#ifdef DP5_EXQLEM
+.Lramn:    .long 0x01000000 / 32
+#else
 .Lramn:    .long 0x00800000 / 32
+#endif
 .Ltstr:    .long 0xA4490004
 .Lwdt:     .long 0xA4520004
 .Lwdtv:    .long 0xA507
@@ -127,7 +131,11 @@ _stub_start:
 .Lcci:     .long 0x00000808
 .Lchcr3:   .long 0xFE00805C
 .Ldmaor:   .long 0xFE008060
+#ifdef DP5_EXQLEM
+.Lentry:   .long 0x8C800000
+#else
 .Lentry:   .long 0x8C254000
+#endif
 
 /* VBR 用の自己ループ表。VBR = _vecs。例外は BL=1 では受け付けないが、万一の例外・割込みの飛び先を自分の中の自己ループにしておく */
     .org 0x300

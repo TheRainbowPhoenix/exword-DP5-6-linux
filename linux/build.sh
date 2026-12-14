@@ -118,6 +118,12 @@ do_kernel() {
     make O="$OUT/kbuild" tinyconfig
     "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT/kbuild" "$OUT/kbuild/.config" "$HERE/configs/$BOARD.fragment" > /dev/null
     echo "CONFIG_INITRAMFS_SOURCE=\"$INITRAMFS_SRC\"" >> "$OUT/kbuild/.config"
+    if [ "$BOARD" = dp5 ] && [ "${DP5_EXQLEM:-0}" = 1 ]; then
+        # The compressed image is linked for the emulator's upper staging
+        # arena. The uncompressed kernel still uses the original lower 8 MiB.
+        sed -i '/^CONFIG_BOOT_LINK_OFFSET=/d' "$OUT/kbuild/.config"
+        echo 'CONFIG_BOOT_LINK_OFFSET=0x00800000' >> "$OUT/kbuild/.config"
+    fi
     # DP5: ローダはコマンドラインを渡さない。DP5_CMDLINE="dp5keys.init=1" のように渡すと、カーネルに内蔵する(CMDLINE_EXTEND)。DP10 には影響しない
     if [ "$BOARD" = dp5 ] && [ -n "${DP5_CMDLINE:-}" ]; then
         sed -i -e '/^CONFIG_CMDLINE_FROM_BOOTLOADER=/d' "$OUT/kbuild/.config"

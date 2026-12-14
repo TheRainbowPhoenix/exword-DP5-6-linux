@@ -28,7 +28,14 @@ extern const u8 stub_blob_start[], stub_blob_end[];
 #define N_SIZE 58
 #define N_READ 60
 #define MODE_RD 1 /* FILE_RD。読み取り専用 */
+#ifdef DP5_EXQLEM
+/* Like Neptune: the firmware only sees a mapped add-in buffer. Copy to
+ * physical staging RAM ourselves, independent of the ROM's pointer checks. */
+#define CHUNK 4096
+static u8 read_bounce[CHUNK] __attribute__((aligned(4)));
+#else
 #define CHUNK 0x10000
+#endif
 
 #define VRAM ((volatile u16 *)DP5_VRAM_P2)
 /* 保持の 1 回分(hold)は約 2 秒。DP10 のローダと同じ時間にする。
@@ -130,6 +137,14 @@ struct cand {
     const char *name;
 };
 static const struct cand cands[] = {
+#ifdef DP5_EXQLEM
+    /* Internal add-in installation, both case variants and card roots. */
+    {"\\\\drv0\\DP5LP\\_CONTENT\\dp5kern.bin", "drv0 DP5LP"},
+    {"\\\\drv0\\DP5LP\\_CONTENT\\DP5KERN.BIN", "drv0 DP5LP UP"},
+    {"\\\\drv0\\CASIO\\DP5LP\\_CONTENT\\dp5kern.bin", "drv0 CASIO"},
+    {"\\\\crd1\\CASIO\\DP5LP\\_CONTENT\\dp5kern.bin", "crd1 CASIO"},
+    {"\\\\crd1\\dp5kern.bin", "crd1 root"},
+#endif
     {"\\\\crd0\\dp5kern.bin", "A crd0 root"},
     {"\\crd0\\dp5kern.bin", "B crd0 root1"},
     {"\\\\crd0\\casio\\dp5ld\\_content\\dp5kern.bin", "C crd0 cas"},
@@ -158,7 +173,13 @@ int main(void *arg) {
     const u32 *src;
 
     if (*(long *)arg == 1) return -1;
-    if (dp5_gate(rd32_hw) != DP5_GATE_OK) return OS_RET(1); /* 何も書かずに戻る */
+#ifdef DP5_EXQLEM
+    /* No model, revision, or CPU-ID whitelist in the emulator build.
+     * Keep only structural validation of the live syscall pointer. */
+    if (!dp5_ptr16_ok(rd32_hw(DP5_GATE_PTR_ADDR))) return OS_RET(1);
+#else
+    if (dp5_gate(rd32_hw) != DP5_GATE_OK) return OS_RET(1);
+#endif
     slen = (u32)(stub_blob_end - stub_blob_start);
     if (slen == 0u || slen > DP5_STUB_MAX || (slen & 3u) != 0u) return OS_RET(2);
 
@@ -166,10 +187,18 @@ int main(void *arg) {
     sc_rect(VRAM, 0, 0, DP5_SCREEN_W, DP5_SCREEN_H, 0);
     sl = 0;
     sn = 0;
+#ifdef DP5_EXQLEM
+    s_s("DP5LD EXQLEM (generic DP5/6)");
+    s_emit(SC_COL_TEXT);
+    s_s("LIVE FIRMWARE DISPATCHER ");
+    s_h(rd32_hw(DP5_GATE_PTR_ADDR));
+    s_emit(SC_COL_OK);
+#else
     s_s("DP5LD LOADER v5 (XD-A4850 only)");
     s_emit(SC_COL_TEXT);
     s_s("GATE OK (OS 02.01 2010/07/30)");
     s_emit(SC_COL_OK);
+#endif
 
     /* 置き場のキャッシュ行を、OS が動いているうちに掃く(古い写しが読み込み後の内容を隠さないように) */
     arch_ocbp_range(DP5_ZIMG_P1, (DP5_STUB_PHYS + DP5_STUB_MAX - DP5_ZIMG_PHYS) / 32u);
@@ -206,8 +235,16 @@ int main(void *arg) {
     while (total < size) {
         want = size - total;
         if (want > CHUNK) want = CHUNK;
+#ifdef DP5_EXQLEM
+        got = arch_svc(fd, (int)read_bounce, want, N_READ);
+        if (got > 0 && got <= want) {
+            volatile u8 *dest = (volatile u8 *)(DP5_ZIMG_P2 + (u32)total);
+            for (i = 0; i < (u32)got; i++) dest[i] = read_bounce[i];
+        }
+#else
         got = arch_svc(fd, (int)(DP5_ZIMG_P2 + (u32)total), want, N_READ);
-        if (got <= 0) {
+#endif
+        if (got <= 0 || got > want) {
             arch_svc(fd, 0, 0, N_CLOSE);
             s_s("READ NG ret ");
             s_d(got);

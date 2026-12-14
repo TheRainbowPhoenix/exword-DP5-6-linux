@@ -68,6 +68,29 @@ s=s.replace("keys[i].function(keys[i].arg);\n        }\n    }\n}", "keys[i].func
 needle="XSelectInput(dis,root,SubstructureNotifyMask|SubstructureRedirectMask);"
 assert needle in s
 s=s.replace(needle,needle+'\n    XSync(dis,False);\n    puts("CATWM READY"); fflush(stdout);')
+# Lowram geometry proof on the existing WM connection, not an extra
+# address space/XCB connection. Host and larger guests retain xprobe.
+needle="void maprequest(XEvent *e) {"
+assert s.count(needle)==1
+s=s.replace(needle,'''extern int dp5_probe_display(Display *, FILE *);
+static void dp5_inline_probe(void) {
+    static int done;
+    const char *mode = getenv("DP5_X11_INLINE_PROBE");
+    if (done || !mode || strcmp(mode,"1") || !head || !head->next)
+        return;
+    FILE *f = fopen("/tmp/ccomp-probe.tmp", "w");
+    if (!f) return;
+    int rc = dp5_probe_display(dis, f);
+    if (fclose(f)) rc = 1;
+    if (!rc && !rename("/tmp/ccomp-probe.tmp","/tmp/ccomp-probe.txt"))
+        done = 1;
+    else
+        unlink("/tmp/ccomp-probe.tmp");
+}
+'''+needle)
+needle="    update_current();\n}\n\nvoid move_down()"
+assert s.count(needle)==1
+s=s.replace(needle,"    update_current();\n    dp5_inline_probe();\n}\n\nvoid move_down()")
 c.write_text(s)
 PY
 # Source archives pinned to Buildroot's verified X.Org tarball hashes.

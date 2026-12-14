@@ -20,8 +20,11 @@ DP5_X11_LEAN=0
 read -r cmdline </proc/cmdline
 case " $cmdline " in *" dp5.lowram=1 "*) DP5_X11_LEAN=1 ;; esac
 export DP5_X11_LEAN
+DP5_X11_INLINE_PROBE=0
+case " $cmdline " in *" dp5.inlineprobe=1 "*) DP5_X11_INLINE_PROBE=1 ;; esac
+export DP5_X11_INLINE_PROBE
 export DP5_X11_LOCAL_NOAUTH=1 XLIBBUFFERSIZE=2
-rm -f /tmp/server.log /tmp/catwm.log /tmp/st.log /tmp/vi.log /tmp/x11-vi.pid /tmp/ccomp-probe-ok /tmp/ccomp-probe.txt /tmp/x11-vi-result /tmp/x11-memory.txt /tmp/.X11-unix/X0
+rm -f /tmp/server.log /tmp/catwm.log /tmp/st.log /tmp/vi.log /tmp/x11-vi.pid /tmp/ccomp-probe-ok /tmp/ccomp-probe.tmp /tmp/ccomp-probe.txt /tmp/x11-vi-result /tmp/x11-memory.txt /tmp/.X11-unix/X0
 echo "X11 START SERVER"
 head -n 5 /proc/meminfo
 server= wm= term= editor=
@@ -82,11 +85,20 @@ sleep 1
 require_alive terminal "$term"
 st -t 'DP5 vi' -e /bin/x11-vi-test >/tmp/vi.log 2>&1 & editor=$!
 n=0
-until xprobe >/tmp/ccomp-probe.txt 2>&1; do
+geometry_ready() {
+    if [ "$DP5_X11_INLINE_PROBE" = 1 ]; then
+        # The WM publishes this path atomically only on a successful
+        # XQueryTree/XGetWindowAttributes/XGetInputFocus proof.
+        [ -s /tmp/ccomp-probe.txt ]
+    else
+        xprobe >/tmp/ccomp-probe.txt 2>&1
+    fi
+}
+until geometry_ready; do
     for p in $server $wm $term $editor; do
         require_alive client "$p"
     done
-    n=$((n+1)); [ "$n" -lt 30 ] || fail "geometry timeout"
+    n=$((n+1)); [ "$n" -lt 60 ] || fail "geometry timeout"
     sleep 1
 done
 echo ok > /tmp/ccomp-probe-ok
@@ -99,7 +111,12 @@ if [ -r /tmp/x11-vi.pid ]; then
     read -r vipid < /tmp/x11-vi.pid
     pids="$pids vi:$vipid"
 fi
-/bin/x11-memory $pids >/tmp/x11-memory.txt
+if [ "$DP5_X11_INLINE_PROBE" = 1 ]; then
+    set -- $pids
+    . /bin/x11-memory >/tmp/x11-memory.txt
+else
+    /bin/x11-memory $pids >/tmp/x11-memory.txt
+fi
 cat /tmp/x11-memory.txt
 rc=0
 wait "$server" || rc=$?

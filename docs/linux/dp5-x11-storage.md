@@ -309,3 +309,28 @@ use 2 KiB Xlib output buffers and request smaller libxcb queues when
 supported by its configure, and retain native nm maps before stripping.
 This avoids the observed failing path; it is not proof of the underlying
 register/pointer failure or of a full 4 MiB desktop.
+
+## CI 49344125103 recovery
+
+6 MiB with USB and 8 MiB offline completed the full test, including
+persistent SD; 6 MiB USB had 412 KiB MemAvailable at desktop, TinyX PSS
+928 KiB, and real ICMP while X11 was active. 6 MiB offline failed only
+the idle comparison: its retained desktop and idle images differ in the
+16x16 mouse cursor at [257,153,273,169]. Require a bounded quiet window
+after initial paint, then an unchanged LCD during the idle test.
+
+4 MiB network passed all SD checks, USB enumeration, ping and HTTP nonce
+but its CGI child faulted (pc=60921f09, pr=0040f482) and emitted empty
+machine=. A small file-backed native CGI calls uname() and streams
+/proc/net/dev itself, instead of spawning ash/uname/cat. The same
+nonce, live machine string and USB counters remain required.
+
+4 MiB offline reached CATWM READY but xprobe received SIGILL at 00433d84
+(actual ELF opcode 6186, a valid MOV.L instruction) and startx later
+SIGSEGV at d001402b. This is not a demonstrated OOM kill; the instruction
+and return addresses suggest corruption under pressure. For 4 MiB only,
+reuse CATWM's existing X connection for the same real root/font, window
+geometry and focus queries, with atomic proof publication; retain
+independent xprobe on 6/8 MiB and normal host tests. Source the memory
+report instead of creating another shell. Neither change establishes
+the underlying cause of invalid execution or proves a full 4 MiB fit.

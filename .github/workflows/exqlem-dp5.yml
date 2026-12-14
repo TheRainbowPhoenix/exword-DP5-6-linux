@@ -40,6 +40,8 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libx11-dev x11proto-dev python3-pil busybox libjpeg-turbo8 libslirp0
       - name: Execute the shipped init and startx supervisor checks with BusyBox
         run: python3 tools/test_exqlem_supervisor.py -v
+      - name: Validate native low-memory USB CGI
+        run: python3 tools/test_exqlem_usb_probe.py -v
       - uses: actions/checkout@v4
         with:
           repository: TheRainbowPhoenix/tinyx-exword

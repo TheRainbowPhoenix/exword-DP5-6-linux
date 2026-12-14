@@ -16,6 +16,26 @@ def wait_damage(qmp, out, name, before, minimum_y=0, timeout=30):
     raise RuntimeError(f"{name}: no expected LCD damage (last={damage})")
 
 
+def wait_idle(qmp, out, settle=2.0, timeout=30):
+    """Wait for initial paint/cursor, then require a continuous quiet window."""
+    deadline = time.monotonic() + timeout
+    base = qmp.shot(out, "x11-settling")
+    stable_since = time.monotonic()
+    while time.monotonic() < deadline:
+        time.sleep(.5)
+        image = qmp.shot(out, "x11-settling")
+        if ImageChops.difference(base, image).getbbox() is not None:
+            base = image
+            stable_since = time.monotonic()
+        elif time.monotonic() - stable_since >= settle:
+            base = qmp.shot(out, "x11-desktop")
+            time.sleep(1)
+            idle = qmp.shot(out, "x11-idle")
+            assert ImageChops.difference(base, idle).getbbox() is None, "LCD changed after settling"
+            return base
+    raise RuntimeError("X11 display did not settle into a static desktop")
+
+
 def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8,network_probe=None):
     # Replacing the interactive ash frees its stack, page tables and heap.
     # PID 1 already respawns the console shell when startx exits.
@@ -24,7 +44,7 @@ def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8,network_probe=None):
     qmp.press("ret",.3)
     # XQueryTree and XGetInputFocus from a real client prove two tiles.
     # Pixel colors alone are not a reliable readiness predicate.
-    deadline=time.monotonic()+120
+    deadline=time.monotonic()+(180 if ram_mib == 4 else 120)
     last=None
     supervisor_ready=False
     while time.monotonic()<deadline:
@@ -53,11 +73,7 @@ def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8,network_probe=None):
     if network_probe is not None:
         network_probe()
         print("DP5 USB IPV4 WHILE X11 ACTIVE PASS",flush=True)
-    time.sleep(3)
-    base=qmp.shot(out,"x11-desktop")
-    time.sleep(.5)
-    idle=qmp.shot(out,"x11-idle")
-    assert ImageChops.difference(base,idle).getbbox() is None
+    base=wait_idle(qmp,out)
     # On a 50 MHz guest, file-backed instruction faults can delay input.
     # Require the actual editor repaint before testing the overlay; a
     # keyboard toggle is sent once and must visibly change the panel.

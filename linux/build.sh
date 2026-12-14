@@ -171,7 +171,12 @@ do_kernel() {
                 install -m 0755 "$X11_OUT/ccomp-x11" "$OUT/storage/DP5X11/CCSERVER.BIN"
                 install -m 0755 "$X11_OUT/ccapps" "$OUT/storage/DP5X11/CCAPPS.BIN"
                 install -m 0755 "$DP5_BUSYBOX" "$OUT/storage/DP5X11/BUSYBOX.BIN"
-                (cd "$OUT/storage/DP5X11" && sha256sum CCSERVER.BIN CCAPPS.BIN BUSYBOX.BIN > SHA256.TXT)
+                if [ "${DP5_USB_NET:-0}" = 1 ]; then
+                    "${CROSS_COMPILE}gcc" -Os -static -ffunction-sections -fdata-sections -Wl,--gc-sections \
+                        "$HERE/rootfs-dp5/usb-probe.c" -o "$OUT/storage/DP5X11/USBPROBE.BIN"
+                    "${CROSS_COMPILE}strip" -s "$OUT/storage/DP5X11/USBPROBE.BIN"
+                fi
+                (cd "$OUT/storage/DP5X11" && sha256sum *.BIN > SHA256.TXT)
                 if [ -d "$X11_OUT/licenses" ]; then
                     cp -a "$X11_OUT/licenses" "$OUT/storage/"
                 fi
@@ -197,7 +202,7 @@ EOF
                     cat >> "$INITRAMFS_SRC" <<EOF
 dir /www 0755 0 0
 dir /www/cgi-bin 0755 0 0
-file /www/cgi-bin/probe $HERE/rootfs-dp5/usb-probe 0755 0 0
+slink /www/cgi-bin/probe /apps/dp5x11/usbprobe.bin 0777 0 0
 file /bin/usbnet $HERE/rootfs-dp5/usbnet 0755 0 0
 file /bin/usbnet-test $HERE/rootfs-dp5/usbnet-test 0755 0 0
 EOF
@@ -300,6 +305,7 @@ EOF
     # Lowram must unpack the tiny uncompressed root before device initcalls.
     if [ "$BOARD" = dp5 ] && [ "${DP5_X11:-0}" = 1 ] && [ "$DP5_LEAN_KERNEL" = 1 ]; then
         DP5_CMDLINE="${DP5_CMDLINE:-console=ttyDP0 rdinit=/init dp5.x11=1 dp5.sd=1 dp5.apps=/dev/dp5sd1} initramfs_async=0 dp5.lowram=1"
+        if [ "$DP5_X11_RAM" = 4 ]; then DP5_CMDLINE="$DP5_CMDLINE dp5.inlineprobe=1"; fi
     fi
     # DP5: ローダはコマンドラインを渡さない。DP5_CMDLINE="dp5keys.init=1" のように渡すと、カーネルに内蔵する(CMDLINE_EXTEND)。DP10 には影響しない
     if [ "$BOARD" = dp5 ] && [ -n "${DP5_CMDLINE:-}" ]; then

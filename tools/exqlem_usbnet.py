@@ -222,11 +222,11 @@ def verify_usbnet(port, usbip, tools, out, start_telnet=None, desktop=None, stop
         body = run(*prefix, "curl", "--noproxy", "*", "--interface", iface,
                    "--fail", "--silent", "--show-error", "--max-time", "25",
                    f"http://{GUEST_IP}:8080/cgi-bin/probe?{nonce}", timeout=30)
+        (out / "usb-http-response.txt").write_text(body)
         assert f"nonce={nonce}" in body.splitlines(), body
         assert "machine=sh4a_nofpueb" in body.splitlines(), body
         assert "DP5 USB HTTP" in body.splitlines(), body
         assert any(line.strip().startswith("usb0:") for line in body.splitlines()), body
-        (out / "usb-http-response.txt").write_text(body)
         if desktop is not None:
             # The low-memory desktop needs no persistent HTTP/telnet daemon.
             # Keep the actual vhci/cdc_ether connection and namespace alive.

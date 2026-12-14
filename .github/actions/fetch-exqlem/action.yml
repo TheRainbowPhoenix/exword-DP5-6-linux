@@ -1,39 +1,61 @@
-name: Fetch ExQlem testing release and stock fixture
-description: Cache the explicitly pinned release ZIP and unpack its distribution without GitHub API calls.
+name: Pull ExQlem runtime container and stock fixture
+description: Pull the GHCR image and retain its exact image ID for this job; verify the stock ROM fixture separately.
+inputs:
+  require-usb-tools:
+    description: Require the USB/IP helpers shipped with newer ExQlem images.
+    required: false
+    default: 'false'
 runs:
   using: composite
   steps:
-    - name: Validate configured ExQlem release digest
+    - name: Pull ExQlem from GHCR
       shell: bash
+      env:
+        REQUIRE_USB_TOOLS: ${{ inputs.require-usb-tools }}
       run: |
         set -euo pipefail
+        case "$EXQLEM_IMAGE" in
+          ghcr.io/therainbowphoenix/exqlem:*|ghcr.io/therainbowphoenix/exqlem@sha256:*) ;;
+          *) echo "EXQLEM_IMAGE must reference the ExQlem GHCR package" >&2; exit 1 ;;
+        esac
+        # A rolling tag may still point to the old image while upstream CI
+        # publishes its successor. Never build/cache against an incompatible
+        # base and never substitute a different image for an explicit pin.
+        deadline=$((SECONDS + 900))
+        while true; do
+          docker pull "$EXQLEM_IMAGE"
+          image=$(docker image inspect --format '{{.Id}}' "$EXQLEM_IMAGE")
+          revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          if [[ "$REQUIRE_USB_TOOLS" != true ]] || docker run --rm --pull never "$image" sh -ec '
+            test -s /usr/share/exqlem/usb-tools/usbhost.py &&
+            test -s /usr/share/exqlem/usb-tools/usbip_bridge.py &&
+            PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/usr/share/exqlem/usb-tools python3 -c "from usbhost import UsbHost, read_guest_descriptors; import usbip_bridge"
+          '; then
+            break
+          fi
+          echo "::warning::ExQlem $revision lacks usable USB/IP runtime helpers."
+          case "$EXQLEM_IMAGE" in
+            ghcr.io/therainbowphoenix/exqlem:latest|ghcr.io/therainbowphoenix/exqlem:testing) ;;
+            *) echo "::error::Pinned ExQlem image must include /usr/share/exqlem/usb-tools; choose a newer published digest or commit tag."; exit 1 ;;
+          esac
+          if (( SECONDS >= deadline )); then
+            echo "::error::ExQlem has not published a compatible rolling image. Check upstream container publication, then rerun this job."
+            exit 1
+          fi
+          echo "Waiting for an updated ExQlem image (retry in 30 seconds)."
+          sleep 30
+        done
+        docker run --rm --pull never "$image" qemu-system-sh4eb --version
+        docker run --rm --pull never "$image" sh -ec 'test -s /usr/bin/spu_plugin.so'
+        digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")
+        [[ "$digest" =~ ^ghcr\.io/therainbowphoenix/exqlem@sha256:[0-9a-f]{64}$ ]]
+        echo "EXQLEM_BASE_DIGEST=$digest" >> "$GITHUB_ENV"
+        echo "EXQLEM_RUNTIME_IMAGE=$image" >> "$GITHUB_ENV"
+        echo "EXQLEM_REVISION=$revision" >> "$GITHUB_ENV"
         mkdir -p artifacts
-        [[ "$QEMU_SHA256" =~ ^[0-9a-f]{64}$ ]] || {
-          echo "Set EXQLEM_SHA256 to the testing release ZIP digest" >&2
-          exit 1
-        }
-        echo "Expected ExQlem ZIP SHA-256: $QEMU_SHA256"
-    - uses: actions/cache/restore@v4
-      id: emulator-cache
-      with:
-        path: artifacts/exqlem.zip
-        key: ${{ runner.os }}-${{ runner.arch }}-exqlem-release-v1-${{ env.QEMU_SHA256 }}
-    - name: Download or validate cached release and extract both layers
-      shell: bash
-      run: |
-        set -euo pipefail
-        if ! echo "$QEMU_SHA256  artifacts/exqlem.zip" | sha256sum --status -c; then
-          curl --fail --location --retry 3 "$QEMU_URL" -o artifacts/exqlem.zip.part
-          echo "$QEMU_SHA256  artifacts/exqlem.zip.part" | sha256sum -c
-          mv artifacts/exqlem.zip.part artifacts/exqlem.zip
-        fi
-        echo "$QEMU_SHA256  artifacts/exqlem.zip" | sha256sum -c
-        bash tools/unpack_exqlem.sh artifacts/exqlem.zip artifacts/exqlem
-    - uses: actions/cache/save@v4
-      if: steps.emulator-cache.outputs.cache-hit != 'true'
-      with:
-        path: artifacts/exqlem.zip
-        key: ${{ steps.emulator-cache.outputs.cache-primary-key }}
+        docker image inspect --format '{{json .RepoDigests}}' "$image" > artifacts/exqlem-image-digests.json
+        printf 'ExQlem image: %s (%s)\n' "$image" "$revision"
     - name: Download and verify the pinned fixture
       shell: bash
       run: |

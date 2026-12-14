@@ -6,7 +6,27 @@ from exqlem_package import install, KEY1, KEY2
 from exqlem_boot import (decode_vram, font_map, WIDTH, HEIGHT, MARKER,
                          MACHINE, userspace_ready, shell_command_completed,
                          COMPILER_MARKER, HELLO_OUTPUT, C_EXAMPLES, compiler_completed,
-                         JAVA_MARKER, JAVA_OUTPUT, java_completed)
+                         JAVA_MARKER, JAVA_OUTPUT, java_completed, docker_command)
+
+
+class TestDockerCommand(unittest.TestCase):
+    def test_host_paths_and_network(self):
+        root, work, out = map(Path, ("/fixture", "/tmp/work", "/evidence"))
+        cmd = docker_command("sha256:abc", "dp5-test", root, work, out,
+                             {"SPU_FSI_NATIVE": "1", "EXW_FSM_TRACE": "1",
+                              "GITHUB_TOKEN": "secret"},
+                             ["/usr/bin/qemu-system-sh4eb", "-display", "none"])
+        self.assertIn("--network", cmd)
+        self.assertEqual(cmd[cmd.index("--network") + 1], "host")
+        self.assertEqual(cmd[cmd.index("--pull") + 1], "never")
+        for path in (root, work, out):
+            self.assertIn(f"type=bind,source={path},target={path}", cmd)
+        self.assertIn("SPU_FSI_NATIVE", cmd)
+        self.assertIn("EXW_FSM_TRACE", cmd)
+        self.assertNotIn("GITHUB_TOKEN", cmd)
+        self.assertNotIn("--privileged", cmd)
+        self.assertEqual(cmd[-4:], ["sha256:abc", "/usr/bin/qemu-system-sh4eb",
+                                   "-display", "none"])
 
 
 class TestInstalledLayout(unittest.TestCase):

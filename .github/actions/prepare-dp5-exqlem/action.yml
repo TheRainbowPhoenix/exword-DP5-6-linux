@@ -1,0 +1,56 @@
+name: Prepare cached DP5 ExQlem image
+description: Extend the exact pulled ExQlem image and export its USB/IP helpers to the runner.
+runs:
+  using: composite
+  steps:
+    - name: Compute image cache identity
+      id: identity
+      shell: bash
+      run: |
+        set -euo pipefail
+        base=${EXQLEM_BASE_DIGEST##*@sha256:}
+        [[ "$base" =~ ^[0-9a-f]{64}$ ]]
+        recipe=$(sha256sum .github/docker/dp5-exqlem.Dockerfile | cut -d' ' -f1)
+        key="dp5-exqlem-v1-linux-amd64-$base-$recipe"
+        echo "key=$key" >> "$GITHUB_OUTPUT"
+        echo "tag=dp5-exqlem:$(printf '%s' "$key" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache/restore@v4
+      id: image-cache
+      with:
+        path: artifacts/dp5-exqlem-image.tar.gz
+        key: ${{ steps.identity.outputs.key }}
+    - name: Restore or build DP5 runtime
+      shell: bash
+      env:
+        CACHE_HIT: ${{ steps.image-cache.outputs.cache-hit }}
+        DP5_IMAGE: ${{ steps.identity.outputs.tag }}
+      run: |
+        set -euo pipefail
+        if [[ "$CACHE_HIT" == true ]]; then
+          gzip -dc artifacts/dp5-exqlem-image.tar.gz | docker load
+        else
+          docker build --platform linux/amd64 \
+            --build-arg "EXQLEM_BASE=$EXQLEM_BASE_DIGEST" \
+            --tag "$DP5_IMAGE" --file .github/docker/dp5-exqlem.Dockerfile .github/docker
+          docker save "$DP5_IMAGE" | gzip -1 > artifacts/dp5-exqlem-image.tar.gz
+        fi
+        image=$(docker image inspect --format '{{.Id}}' "$DP5_IMAGE")
+        revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
+        [[ "$revision" == "$EXQLEM_REVISION" ]]
+        docker run --rm --pull never "$image" qemu-system-sh4eb --version
+        docker run --rm --pull never "$image" python3 /opt/dp5/usb-tools/usbip_bridge.py --help
+        echo "EXQLEM_RUNTIME_IMAGE=$image" >> "$GITHUB_ENV"
+        # Preserve the existing single connected socket and pass_fds handoff:
+        # only QEMU is containerized; the host bridge is extracted from it.
+        container=$(docker create "$image")
+        trap 'docker rm "$container" >/dev/null' EXIT
+        mkdir -p artifacts/exqlem-usb-tools
+        docker cp "$container:/opt/dp5/usb-tools/." artifacts/exqlem-usb-tools/
+        PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=artifacts/exqlem-usb-tools python3 -c \
+          'from usbhost import UsbHost, read_guest_descriptors; import usbip_bridge'
+        printf 'DP5 runtime: %s\nBase: %s\nRevision: %s\n' "$image" "$EXQLEM_BASE_DIGEST" "$revision"
+    - uses: actions/cache/save@v4
+      if: steps.image-cache.outputs.cache-hit != 'true'
+      with:
+        path: artifacts/dp5-exqlem-image.tar.gz
+        key: ${{ steps.identity.outputs.key }}

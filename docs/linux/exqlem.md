@@ -34,3 +34,17 @@ Screenshots, console text, register dump and QEMU logs are retained on failure.
 The test covers the pinned CY101 XD-A8500 fixture first. Other ROMs need their
 own fixture and navigation/ABI validation. Skipping model checks alone does
 not establish that their peripherals, keyboard or memory layout work.
+
+The add-in and diagnostic payload are compiled in the pinned Hollyhock 3
+v2.2.2 container using its CP-dockercross `sh4a_nofpueb-elf` GCC, not the
+Ubuntu Linux-targeted compiler. The script records the compiler version
+and target, rejects GCC older than 14 and validates the ELF byte order.
+No SDK startup, libraries or Linux ABI are linked into the add-in.
+The kernel and BusyBox retain the upstream big-endian Linux/musl toolchain.
+
+A parallel **Stock add-in loader handoff (not Linux)** job builds a tiny
+separate diagnostic payload with the same D01. It verifies the complete
+payload bytes at physical 0x0c800000 and guest-written SR/MMUCR/CCR after
+entry. This makes failures in packaging, UI or MMU handoff visible without
+waiting for a full Buildroot build. It never counts as a Linux boot.
+The toolchain cache is saved immediately after successful creation.

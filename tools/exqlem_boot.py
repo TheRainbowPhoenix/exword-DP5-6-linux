@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import socket
 import subprocess
+import struct
 import tempfile
 import time
 from PIL import Image
@@ -151,6 +152,15 @@ class QMP:
         (out / "console.txt").write_text(text)
         return text
 
+    def read_phys(self, out, address, length, name):
+        target = out / name
+        target.unlink(missing_ok=True)
+        self.hmp(f'pmemsave 0x{address:x} 0x{length:x} "{target}"')
+        data = target.read_bytes()
+        if len(data) != length:
+            raise RuntimeError("incomplete physical memory dump")
+        return data
+
     def close(self):
         self.stream.close()
         self.sock.close()
@@ -225,6 +235,34 @@ def wait_console(qmp, out, glyphs, predicate, name, timeout):
     raise RuntimeError(f"{name} not reached within {timeout}s")
 
 
+def verify_handoff(qmp, out, package):
+    """Diagnostic payload only: prove firmware load and actual MMU-off entry."""
+    deadline = time.monotonic() + 180
+    i = 0
+    while time.monotonic() < deadline:
+        values = struct.unpack(">IIII", qmp.read_phys(
+            out, 0x0c9fe000, 16, "handoff.bin"))
+        if values[0] == 0x44503548:
+            _, sr, mmucr, ccr = values
+            assert sr & 0x500000f0 == 0x500000f0, hex(sr)
+            assert not mmucr & 1, hex(mmucr)
+            expected = (package / "dp5kern.bin").read_bytes()
+            actual = qmp.read_phys(out, 0x0c800000, len(expected), "loaded-payload.bin")
+            assert actual == expected, "loader did not copy the full payload"
+            qmp.shot(out, "handoff")
+            result = {"test": "loader diagnostic, NOT Linux",
+                      "sr": hex(sr), "mmucr": hex(mmucr), "ccr": hex(ccr),
+                      "payload_sha256": hashlib.sha256(actual).hexdigest()}
+            (out / "handoff-verified.json").write_text(json.dumps(result, indent=2))
+            print("DP5 ADDIN MMU-OFF HANDOFF PASS", result, flush=True)
+            return
+        if i % 5 == 0:
+            qmp.shot(out, f"handoff-poll-{i}")
+        time.sleep(2)
+        i += 1
+    raise RuntimeError("loader handoff diagnostic did not execute")
+
+
 def boot(args):
     qemu = args.qemu.resolve()
     plugin = args.plugin.resolve()
@@ -272,6 +310,9 @@ def boot(args):
                     qmp.press("down", .5)
                 qmp.shot(out, "dp5lp-selected")
                 qmp.press("ret", .5)
+                if args.handoff_only:
+                    verify_handoff(qmp, out, args.package.resolve())
+                    return
                 # Not enough to see the D01 loader or a PC in the kernel.
                 # Require the marker emitted by a real BusyBox shell in /init.
                 wait_console(qmp, out, glyphs,
@@ -317,6 +358,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("qemu", "plugin", "fixture", "package", "out"):
         parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--handoff-only", action="store_true",
+                        help="run the distinct diagnostic payload, never count as Linux")
     boot(parser.parse_args())
 
 

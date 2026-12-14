@@ -9,19 +9,53 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 concurrency:
   group: dp5-exqlem-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  QEMU_URL: https://github.com/TheRainbowPhoenix/ExQlem/releases/download/testing/ExQlem-linux-x86_64.zip
+  FIXTURE_URL: https://github.com/TheRainbowPhoenix/EXeXS_test/releases/download/Test/exword-yamero-win.zip
+  FIXTURE_SHA256: 0fc3290f29e9c6506d01ca6cc3f6eb813aedb8fee2762b2d4c179c92b7411fd1
+
 jobs:
+  loader:
+    name: Build SH4A big-endian no-FPU ELF add-in
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/classpaddev/hollyhock-3:v2.2.2
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile with sh4a_nofpueb-elf (CP-dockercross)
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n linux/build.sh
+          bash -n tools/build-exqlem-loader.sh
+          export CROSS_COMPILE=sh4a_nofpueb-elf-
+          EXQLEM_COMPILE_ONLY=1 bash tools/build-exqlem-loader.sh
+          mkdir -p build/handoff
+          "${CROSS_COMPILE}gcc" -mb -m4a-nofpu -c tools/exqlem_handoff.S -o build/handoff/payload.o
+          "${CROSS_COMPILE}ld" -EB -Ttext 0x8c800000 -e _start -o build/handoff/payload.elf build/handoff/payload.o
+          "${CROSS_COMPILE}objcopy" -O binary -j .text build/handoff/payload.elf build/handoff/dp5kern.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DP5-ExQlem-compiled-loader
+          path: |
+            build/exqlem-loader/
+            build/handoff/
+          if-no-files-found: error
   boot:
+    needs: loader
     runs-on: ubuntu-24.04
     timeout-minutes: 180
-    env:
-      QEMU_URL: https://github.com/TheRainbowPhoenix/ExQlem/releases/download/testing/ExQlem-linux-x86_64.zip
-      FIXTURE_URL: https://github.com/TheRainbowPhoenix/EXeXS_test/releases/download/Test/exword-yamero-win.zip
-      FIXTURE_SHA256: 0fc3290f29e9c6506d01ca6cc3f6eb813aedb8fee2762b2d4c179c92b7411fd1
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,27 +64,43 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            gcc-sh4-linux-gnu binutils-sh4-linux-gnu build-essential \
+            build-essential gawk texinfo help2man \
             bc bison flex rsync cpio unzip file wget patch perl \
             python3 python3-pil libncurses-dev libssl-dev libelf-dev \
             xz-utils libglib2.0-0t64 libslirp0 libjpeg-turbo8 \
             libgtk-3-0t64 libepoxy0 libpixman-1-0
-      - name: Host regression tests and compile emulator loader
+      - uses: actions/download-artifact@v4
+        with:
+          name: DP5-ExQlem-compiled-loader
+          path: build
+      - name: Host regression tests and package emulator loader
         run: |
+          bash -n linux/build.sh
           bash loader-dp5/scripts/run_host_test.sh
           python3 -m unittest discover -s tools -p 'test_exqlem*.py' -v
-          bash tools/build-exqlem-loader.sh
-      - uses: actions/cache@v4
+          python3 tools/exqlem_package.py d01 build/exqlem-loader
+      - uses: actions/cache/restore@v4
+        id: toolchain-cache
         with:
           path: |
             build/linux/buildroot-2026.08.2
             build/linux/out-br/host
           key: dp5-buildroot-ubuntu24-${{ hashFiles('third_party/deps.lock', 'linux/configs/buildroot_dp10_defconfig') }}
-      - name: Build big-endian SH4A musl toolchain and DP5 Linux kernel
+      - name: Build big-endian SH4A musl toolchain
         run: |
           if [ ! -x build/linux/out-br/host/bin/sh4aeb-buildroot-linux-musl-gcc ]; then
             make toolchain
           fi
+          build/linux/out-br/host/bin/sh4aeb-buildroot-linux-musl-gcc --version
+      - uses: actions/cache/save@v4
+        if: steps.toolchain-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            build/linux/buildroot-2026.08.2
+            build/linux/out-br/host
+          key: ${{ steps.toolchain-cache.outputs.cache-primary-key }}
+      - name: Build DP5 Linux kernel
+        run: |
           DP5_EXQLEM=1 BOARD=dp5 DP5_CMDLINE="console=ttyDP0 rdinit=/init exqlem.test=1" bash linux/build.sh kernel
           grep -Fx CONFIG_SH_DP5_EXQLEM=y build/linux/out-dp5/kbuild/.config
           grep -Fx CONFIG_BOOT_LINK_OFFSET=0x00800000 build/linux/out-dp5/kbuild/.config
@@ -105,6 +155,63 @@ jobs:
           name: DP5-ExQlem-boot-evidence
           path: |
             build/exqlem-evidence/
-            build/exqlem-loader/*.nm
-            build/exqlem-loader/*.dis
+            build/exqlem-loader/
+            build/linux/busybox-dp5/build.log
+            build/linux/out-dp5/kbuild/.config
+          if-no-files-found: warn
+
+  loader-handoff:
+    name: Stock add-in loader handoff (not Linux)
+    needs: loader
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: DP5-ExQlem-compiled-loader
+          path: build
+      - name: Install emulator dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            python3-pil unzip libglib2.0-0t64 libslirp0 libjpeg-turbo8 \
+            libgtk-3-0t64 libepoxy0 libpixman-1-0
+      - name: Package real D01 and diagnostic payload
+        run: |
+          python3 tools/exqlem_package.py d01 build/exqlem-loader
+          mkdir -p build/handoff/DP5LP
+          python3 loader-dp5/scripts/mkpkg_htm.py write build/handoff/DP5LP
+          touch build/handoff/DP5LP/fileinfo.cji
+          cp build/exqlem-loader/dp5ld.d01 build/handoff/DP5LP/
+          cp build/handoff/dp5kern.bin build/handoff/DP5LP/
+      - name: Download released emulator and fixture
+        run: |
+          mkdir -p artifacts/exqlem artifacts/fixture
+          curl --fail --location --retry 3 "$QEMU_URL" -o artifacts/exqlem.zip
+          sha256sum artifacts/exqlem.zip
+          unzip -q artifacts/exqlem.zip -d artifacts/exqlem
+          curl --fail --location --retry 3 "$FIXTURE_URL" -o artifacts/fixture.zip
+          echo "$FIXTURE_SHA256  artifacts/fixture.zip" | sha256sum -c
+          unzip -q artifacts/fixture.zip -d artifacts/fixture
+      - name: Launch installed add-in and verify MMU-off handoff
+        run: |
+          qemu=$(find artifacts/exqlem -type f -name qemu-system-sh4eb -print -quit)
+          plugin=$(find artifacts/exqlem -type f -name spu_plugin.so -print -quit)
+          rom=$(find artifacts/fixture -type f -name ROM32A.BIN -print -quit)
+          test -n "$qemu" && test -n "$plugin" && test -n "$rom"
+          chmod +x "$qemu"
+          python3 -u tools/exqlem_boot.py --handoff-only \
+            --qemu "$qemu" --plugin "$plugin" --fixture "$(dirname "$(dirname "$rom")")" \
+            --package build/handoff/DP5LP --out build/handoff-evidence
+      - name: Upload distinct handoff diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: DP5-loader-handoff-evidence
+          path: |
+            build/handoff-evidence/
+            build/exqlem-loader/
           if-no-files-found: warn

@@ -119,45 +119,8 @@ do_kernel() {
     "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT/kbuild" "$OUT/kbuild/.config" "$HERE/configs/$BOARD.fragment" > /dev/null
     echo "CONFIG_INITRAMFS_SOURCE=\"$INITRAMFS_SRC\"" >> "$OUT/kbuild/.config"
     if [ "$BOARD" = dp5 ] && [ "${DP5_EXQLEM:-0}" = 1 ]; then
-        # BOOT_LINK_OFFSET is a hidden Kconfig default; select a visible
-        # board option, not a value which olddefconfig would discard.
-        grep -q '^config SH_DP5_EXQLEM
-    fi
-    # DP5: ローダはコマンドラインを渡さない。DP5_CMDLINE="dp5keys.init=1" のように渡すと、カーネルに内蔵する(CMDLINE_EXTEND)。DP10 には影響しない
-    if [ "$BOARD" = dp5 ] && [ -n "${DP5_CMDLINE:-}" ]; then
-        sed -i -e '/^CONFIG_CMDLINE_FROM_BOOTLOADER=/d' "$OUT/kbuild/.config"
-        printf 'CONFIG_CMDLINE_EXTEND=y\nCONFIG_CMDLINE="%s"\n' "$DP5_CMDLINE" >> "$OUT/kbuild/.config"
-    fi
-    make O="$OUT/kbuild" olddefconfig
-    make O="$OUT/kbuild" -j"$(nproc)" vmlinux
-    "${CROSS_COMPILE}objcopy" -O binary -R .note -R .comment -S "$OUT/kbuild/vmlinux" "$OUT/vmlinux.bin"
-    ls -l "$OUT/vmlinux.bin"
-    if [ "$BOARD" = dp5 ]; then
-        make O="$OUT/kbuild" -j"$(nproc)" zImage
-        cp "$OUT/kbuild/arch/sh/boot/zImage" "$OUT/zImage"
-        ls -l "$OUT/zImage"
-    fi
-}
-
-do_kimg() {
-    [ "$BOARD" = dp10 ] || { echo "kimg は BOARD=dp10 だけ(DP5 のローダはカーネルを zImage のまま読む)" >&2; exit 2; }
-    # vmlinux.bin(objcopy -O binary)は最初の節 .empty_zero_page(= _text)から始まる。ゼロページはその先頭の 4 KiB。エントリは _stext
-    local nm=${BR_OUT}/host/bin/sh4aeb-buildroot-linux-musl-nm
-    local text entry text_phys
-    text=$($nm "$OUT/kbuild/vmlinux" | awk '$3=="_text"{print "0x"$1}')
-    entry=$($nm "$OUT/kbuild/vmlinux" | awk '$3=="_stext"{print "0x"$1}')
-    text_phys=$(printf '0x%08x' $(( text & 0x1fffffff )))
-    python3 "$TOP/tools/mkkimg.py" "$OUT/vmlinux.bin" "$text_phys" "$entry" "$text_phys" "${KCMDLINE:-console=tty0 rdinit=/init}" "$OUT/dp10.kimg"
-}
-
-case $what in
-    toolchain) do_toolchain ;;
-    kernel) do_kernel ;;
-    kimg) do_kimg ;;
-    all) do_toolchain; do_kernel; do_kimg ;;
-    *) echo "usage: [BOARD=dp10|dp5] $0 [toolchain|kernel|kimg|all]"; exit 2 ;;
-esac
- "$KSRC/arch/sh/boards/Kconfig" || {
+        # BOOT_LINK_OFFSET is a hidden Kconfig default; select a visible option.
+        grep -q '^config SH_DP5_EXQLEM$' "$KSRC/arch/sh/boards/Kconfig" || {
             echo "Re-extract the kernel source to apply the updated DP5 patch" >&2
             exit 1
         }

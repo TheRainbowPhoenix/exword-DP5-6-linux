@@ -334,3 +334,32 @@ geometry and focus queries, with atomic proof publication; retain
 independent xprobe on 6/8 MiB and normal host tests. Source the memory
 report instead of creating another shell. Neither change establishes
 the underlying cause of invalid execution or proves a full 4 MiB fit.
+
+## Opt-in 4 MiB linker GC and SD swap experiments
+
+The normal 4/6/8 MiB jobs retain their existing settings, including
+SwapTotal=0. The independent 4MiB-offline-gc and 4MiB-net-gc jobs set
+DP5_KERNEL_GC=1, selecting CONFIG_LD_DEAD_CODE_DATA_ELIMINATION after
+retaining the SH zero page and machine-vector linker sections. Build checks
+verify the configuration and entry/vector layout; kernel-size.json reports
+expanded and resident-image estimates (not compressed zImage sizes).
+This is an experimental SH port, not an upstream-supported LTO configuration.
+No -flto is forced into the SH/GCC kernel build.
+
+4MiB-net-swap independently sets DP5_SWAP=1 and CONFIG_SWAP=y, with no
+zswap. CI creates a disposable 16 MiB big-endian 4096-byte-page swap v1
+partition (MBR type 0x82, /dev/dp5sd3), separate from the read-only apps
+and writable data volumes. Stage 1 calls swapon only with explicit
+dp5.swap=/dev/dp5sd3, dp5.sdwrite=1, dp5.apps=/dev/dp5sd1 and
+dp5.data=/dev/dp5sd2. No guest-side formatting or auto-selection.
+The physical build does not enable swap at boot without those parameters.
+The CI test still requires real USB networking, CATWM/two st windows,
+geometry, editing, exact saved file and RAM budget evidence; only the
+explicit swap profile expects 16380 KiB of active swap, and records
+the actual device and usage. Host SD verification allows writes only
+inside the data and swap payload extents, preserving apps, MBR and swap
+header. SD swap is slower and increases write wear; use a disposable
+or dedicated card and back up data before any physical experiment.
+
+Full SH build, boot, memory savings and swap I/O are CI validation gates,
+not yet established results. Slab allocation tuning remains separate.

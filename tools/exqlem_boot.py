@@ -544,11 +544,12 @@ def boot(args):
                             guest_command("usbnet quiet", "DP5 USB PROBE STOPPED", "usb-probe-stopped")
                         def desktop(live_ping):
                             verify_x11(qmp,out,glyphs,wait_console,ram_mib=args.ram_mib,
-                                       network_probe=live_ping)
+                                       network_probe=live_ping, sd_swap=getattr(args,"sd_swap",False))
                         verify_usbnet(usb_port,args.usbip,args.usb_tools,out,
                                       desktop=desktop,stop_http=stop_http)
                     else:
-                        verify_x11(qmp,out,glyphs,wait_console,ram_mib=args.ram_mib)
+                        verify_x11(qmp,out,glyphs,wait_console,ram_mib=args.ram_mib,
+                                   sd_swap=getattr(args,"sd_swap",False))
             finally:
                 if qmp is not None:
                     try:
@@ -621,6 +622,7 @@ def main():
     parser.add_argument("--ram-mib", type=int, choices=(4,6,8), default=8, help="match configured Linux RAM and VRAM address")
     parser.add_argument("--sd-image", type=Path, help="disposable native SDHI backing image; requires --x11")
     parser.add_argument("--sd-write-test", action="store_true", help="enable persistence test on a copied SD image")
+    parser.add_argument("--sd-swap", action="store_true", help="expect 16 MiB swap on SD partition 3")
     parser.add_argument("--fugue-fixture", type=Path,
                         help="emulator-only synthetic storage above the guest RAM; requires --x11")
     parser.add_argument("--usbip", type=Path)
@@ -636,6 +638,8 @@ def main():
         parser.error("--sd-image requires --x11 and excludes --fugue-fixture")
     if args.sd_write_test and not args.sd_image:
         parser.error("--sd-write-test requires --sd-image")
+    if args.sd_swap and not (args.sd_image and args.sd_write_test and args.x11 and args.ram_mib == 4):
+        parser.error("--sd-swap requires a writable disposable 4 MiB X11 SD image")
     if args.fugue_fixture and (not args.x11 or args.handoff_only):
         parser.error("--fugue-fixture requires the X11 Linux test")
     boot(args)

@@ -9,6 +9,7 @@
 #include <string.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
+#include <sys/swap.h>
 #include <unistd.h>
 
 static void fatal(const char *what)
@@ -82,7 +83,7 @@ int main(void)
 {
     char cmd[1024], device[96] = "";
     char *arg, *save;
-    int fd, probe=0;
+    int fd, probe=0, swap=0, sdwrite=0, data2=0;
     ssize_t n;
     struct stat st;
     if (mount("proc", "/proc", "proc", 0, NULL) && errno != EBUSY)
@@ -98,6 +99,14 @@ int main(void)
     for (arg = strtok_r(cmd, " \t\n", &save); arg;
          arg = strtok_r(NULL, " \t\n", &save)) {
         if (!strcmp(arg,"dp5.sdprobe=1")) probe=1;
+        if (!strcmp(arg,"dp5.sdwrite=1")) sdwrite=1;
+        if (!strcmp(arg,"dp5.data=/dev/dp5sd2")) data2=1;
+        if (!strncmp(arg,"dp5.swap=",9)) {
+            if (strcmp(arg,"dp5.swap=/dev/dp5sd3")) {
+                errno=EINVAL; fatal("swap must be /dev/dp5sd3");
+            }
+            swap=1;
+        }
         if (!strncmp(arg, "dp5.apps=/dev/", 14)) {
             if (strlen(arg+9) >= sizeof(device)) { errno = EINVAL; fatal("device name"); }
             strcpy(device, arg+9);
@@ -131,6 +140,17 @@ int main(void)
     }
     dprintf(1,"DP5 BUSYBOX bytes=%lu\n",(unsigned long)st.st_size);
     dprintf(1, "DP5 STORAGE INIT: file-backed BusyBox\n");
+    /* Explicitly opt in to an independently formatted swap partition.
+     * Never format, autodetect or use the apps/data volume as swap. */
+    if (swap) {
+        if (!sdwrite || !data2 || strcmp(device,"/dev/dp5sd1")) {
+            errno=EINVAL; fatal("swap requires writable SD and separate apps/data");
+        }
+        if (stat("/dev/dp5sd3",&st)) fatal("swap partition");
+        if (!S_ISBLK(st.st_mode)) { errno=EINVAL; fatal("swap not a block device"); }
+        if (swapon("/dev/dp5sd3",0)) fatal("swapon /dev/dp5sd3");
+        dprintf(1,"DP5 SD SWAP ACTIVE /dev/dp5sd3\n");
+    }
     /* Replace PID 1, dropping the bootstrap executable's working pages. */
     execl("/bin/sh", "sh", "/init-stage2", (char *)NULL);
     fatal("exec stage2");

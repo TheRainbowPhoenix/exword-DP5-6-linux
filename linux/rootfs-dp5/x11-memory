@@ -19,6 +19,13 @@ for arg in "$@"; do
     echo "MEM $role ${rss:-?} ${peak:-?} ${pss:-?}"
 done
 while read -r key value rest; do
-    case "$key" in MemTotal:|MemFree:|MemAvailable:|SwapTotal:) echo "$key $value kB";; esac
+    case "$key" in MemTotal:|MemFree:|MemAvailable:|SwapTotal:|SwapFree:) echo "$key $value kB";; esac
 done </proc/meminfo
+if [ -r /proc/swaps ]; then
+    while read -r device type size used priority; do
+        if [ "$device" = /dev/dp5sd3 ]; then
+            echo "DP5 SWAP DEVICE $device $size $used"
+        fi
+    done </proc/swaps
+fi
 echo "DP5 X11 MEMORY END"

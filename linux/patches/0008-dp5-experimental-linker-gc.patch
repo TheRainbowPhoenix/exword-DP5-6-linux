@@ -1,0 +1,32 @@
+--- a/arch/sh/boards/Kconfig
++++ b/arch/sh/boards/Kconfig
+@@ -404,6 +404,7 @@
+ config SH_DP5_STORAGE
+ 	bool "DP5 storage-backed X11 profile (experimental)"
+ 	depends on SH_DP5 && VFAT_FS
++	select HAVE_LD_DEAD_CODE_DATA_ELIMINATION
+ 	help
+ 	  Reserve the LCD and graphics DMA buffer inside the eight MiB RAM
+ 	  budget; support an explicitly selected read-only storage volume.
+--- a/arch/sh/kernel/vmlinux.lds.S
++++ b/arch/sh/kernel/vmlinux.lds.S
+@@ -22,7 +22,8 @@
+ 	_text = .;		/* Text and read-only data */
+ 
+ 	.empty_zero_page : AT(ADDR(.empty_zero_page)) {
+-		*(.empty_zero_page)
++		/* SH boot protocol and loader expect the zero page here. */
++		KEEP(*(.empty_zero_page))
+ 	} = 0
+ 
+ 	.text : AT(ADDR(.text)) {
+@@ -55,7 +56,8 @@
+ 	. = ALIGN(4);
+ 	.machvec.init : AT(ADDR(.machvec.init)) {
+ 		__machvec_start = .;
+-		*(.machvec.init)
++		/* Entries are discovered by walking the linker-defined range. */
++		KEEP(*(.machvec.init))
+ 		__machvec_end = .;
+ 	}
+ 

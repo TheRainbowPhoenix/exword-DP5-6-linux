@@ -39,7 +39,7 @@ def wait_idle(qmp, out, settle=3.0, timeout=30):
     raise RuntimeError("X11 display did not settle into a static desktop")
 
 
-def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8,network_probe=None):
+def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8,network_probe=None,sd_swap=False):
     # Replacing the interactive ash frees its stack, page tables and heap.
     # PID 1 already respawns the console shell when startx exits.
     command = "exec startx" if ram_mib == 4 or network_probe is not None else "startx"
@@ -111,14 +111,25 @@ def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8,network_probe=None):
         mem[role]={"rss_kib":int(rss),"hwm_kib":int(hwm),"pss_kib":int(pss)}
     clients=("wm","st-shell","st-vi","vi")
     budget=all(k in mem and mem[k]["pss_kib"]<=1024 for k in clients)
-    totals=dict((k,int(v)) for k,v in re.findall(r"(MemTotal|MemFree|MemAvailable|SwapTotal):\s+(\d+) kB",startmem+"\n"+text))
+    totals=dict((k,int(v)) for k,v in re.findall(r"(MemTotal|MemFree|MemAvailable|SwapTotal|SwapFree):\s+(\d+) kB",startmem+"\n"+text))
     assert 0<totals.get("MemTotal",0)<=ram_mib*1024, totals
-    assert totals.get("SwapTotal")==0, totals
+    swap_device = None
+    if sd_swap:
+        assert totals.get("SwapTotal")==16380, totals
+        assert 0<=totals.get("SwapFree",-1)<=16380, totals
+        evidence = re.findall(r"DP5 SWAP DEVICE /dev/dp5sd3 (\d+) (\d+)",startmem+"\n"+text)
+        assert evidence, "missing native SD swap evidence"
+        size, used = map(int,evidence[-1])
+        assert size==16380 and 0<=used<=size, evidence
+        swap_device = {"device":"/dev/dp5sd3","total_kib":size,"used_kib":used}
+        print("DP5 NATIVE SD SWAP ACTIVE",json.dumps(swap_device),flush=True)
+    else:
+        assert totals.get("SwapTotal")==0, totals
     expected_root = "RGB332" if ram_mib == 4 else "RGB565"
     assert f"X11 {expected_root} ROOT PASS" in startmem+"\n"+text
     assert "X11 LATIN1 FONT PASS" in startmem+"\n"+text
     (out/"x11-verified.json").write_text(json.dumps({
-        "ram_budget_mib":ram_mib,"system_memory_kib":totals,
+        "ram_budget_mib":ram_mib,"system_memory_kib":totals,"sd_swap":swap_device,
         "usb_ipv4_while_x11_active":network_probe is not None,
         "server":"native TinyX","window_manager":"CATWM","terminal":"upstream pre-Xft st",
         "editor":"BusyBox vi","file":"cc proofDP5 vi demo",

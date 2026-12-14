@@ -150,6 +150,9 @@ jobs:
           - {ram: 6, net: 1, profile: 6MiB-net}
           - {ram: 4, net: 0, profile: 4MiB-offline-diagnostic}
           - {ram: 4, net: 1, profile: 4MiB-net}
+          - {ram: 4, net: 0, gc: 1, profile: 4MiB-offline-gc}
+          - {ram: 4, net: 1, gc: 1, profile: 4MiB-net-gc}
+          - {ram: 4, net: 1, swap: 1, profile: 4MiB-net-swap}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -223,11 +226,15 @@ jobs:
           out="$PWD/build/linux/out-dp5-storage"
           ram=${{ matrix.ram }}
           net=${{ matrix.net }}
+          gc=${{ matrix.gc || 0 }}
+          swap=${{ matrix.swap || 0 }}
+          swapcmd=""
+          if [ "$swap" = 1 ]; then swapcmd="dp5.swap=/dev/dp5sd3"; fi
           netcmd=""
           if [ "$net" = 1 ]; then netcmd="dp5.usbnet=1 thash_entries=128 uhash_entries=128"; fi
-          DP5_EXQLEM=1 DP5_USB_NET="$net" DP5_X11=1 DP5_X11_STORAGE=1 DP5_X11_RAM="$ram" BOARD=dp5 \
+          DP5_EXQLEM=1 DP5_USB_NET="$net" DP5_X11=1 DP5_X11_STORAGE=1 DP5_X11_RAM="$ram" BOARD=dp5 DP5_KERNEL_GC="$gc" DP5_SWAP="$swap" \
             OUT="$out" \
-            DP5_CMDLINE="console=ttyDP0 rdinit=/init exqlem.test=1 dp5.x11=1 dp5.sd=1 dp5.sdprobe=1 dp5.apps=/dev/dp5sd1 dp5.sdwrite=1 dp5.data=/dev/dp5sd2 dp5.sdtest=1 coherent_pool=16K $netcmd" \
+            DP5_CMDLINE="console=ttyDP0 rdinit=/init exqlem.test=1 dp5.x11=1 dp5.sd=1 dp5.sdprobe=1 dp5.apps=/dev/dp5sd1 dp5.sdwrite=1 dp5.data=/dev/dp5sd2 dp5.sdtest=1 coherent_pool=16K $netcmd $swapcmd" \
             bash linux/build.sh kernel
           grep -Fx "CONFIG_MEMORY_SIZE=$(printf '0x%08x' "$((ram*1024*1024))")" "$out/kbuild/.config"
           grep -Fx CONFIG_SH_DP5_STORAGE=y "$out/kbuild/.config"
@@ -249,7 +256,13 @@ jobs:
           # Stock Casio firmware creates CASIO on writable cards before Linux.
           mmd -i "$out/fat.img" ::CASIO
           mkfs.fat -C -F 12 -h 34816 "$out/data.img" 4096
-          python3 tools/mk_dp5_sd_fixture.py "$out/fat.img" "$out/sd.img" --data "$out/data.img"
+          swapargs=()
+          if [ "$swap" = 1 ]; then
+            truncate -s 16M "$out/swap.img"
+            mkswap --pagesize 4096 --endianness big "$out/swap.img"
+            swapargs=(--swap "$out/swap.img")
+          fi
+          python3 tools/mk_dp5_sd_fixture.py "$out/fat.img" "$out/sd.img" --data "$out/data.img" "${swapargs[@]}"
           python3 tools/dp5_sd_inspect.py "$out/sd.img" | tee "$out/sd-expected.json"
           mdir -i "$out/sd.img@@1048576" ::DP5X11
           mkdir -p "$out/sd-check"
@@ -272,6 +285,7 @@ jobs:
             build/linux/out-dp5-storage/zImage
             build/linux/out-dp5-storage/kbuild/.config
             build/linux/out-dp5-storage/kbuild/System.map
+            build/linux/out-dp5-storage/kernel-size.json
             build/linux/out-dp5-storage/compressed.nm
             build/linux/out-dp5-storage/dp5-initramfs.list
             build/linux/out-dp5-storage/storage-init
@@ -292,6 +306,7 @@ jobs:
           out="$PWD/build/linux/out-dp5-physical"
           ram=${{ matrix.ram }}
           BOARD=dp5 DP5_USB_NET=${{ matrix.net }} DP5_X11=1 DP5_X11_STORAGE=1 DP5_X11_RAM="$ram" DP5_EXQLEM=0 \
+            DP5_KERNEL_GC=${{ matrix.gc || 0 }} DP5_SWAP=${{ matrix.swap || 0 }} \
             OUT="$out" DP5_X11_PREBUILT="$PWD/build/linux/x11-dp5" \
             DP5_CMDLINE="console=ttyDP0 rdinit=/init dp5.x11=1 dp5.sd=1 dp5.apps=/dev/dp5sd1 coherent_pool=16K" \
             bash linux/build.sh kernel
@@ -315,6 +330,7 @@ jobs:
             build/linux/out-dp5-physical/zImage
             build/linux/out-dp5-physical/kbuild/.config
             build/linux/out-dp5-physical/kbuild/System.map
+            build/linux/out-dp5-physical/kernel-size.json
             build/linux/out-dp5-physical/compressed.nm
             build/linux/out-dp5-physical/layout.txt
           include-hidden-files: true
@@ -352,6 +368,8 @@ jobs:
           rom=$(find artifacts/fixture -type f -name ROM32A.BIN -print -quit)
           : "${rom:?ROM32A.BIN missing from stock fixture}"
           usbargs=()
+          swapargs=()
+          if [ "${{ matrix.swap || 0 }}" = 1 ]; then swapargs=(--sd-swap); fi
           if [ "${{ matrix.net }}" = 1 ]; then
             usbargs=(--usbip "$USBIP" --usb-tools artifacts/exqlem-usb-tools)
           fi
@@ -360,12 +378,14 @@ jobs:
             --fixture "$(dirname "$(dirname "$rom")")" \
             --package build/package-storage/DP5LP --out build/exqlem-storage-evidence \
             --sd-image build/linux/out-dp5-storage/sd.img --ram-mib ${{ matrix.ram }} --x11 --sd-write-test \
-            --system-map build/linux/out-dp5-storage/kbuild/System.map "${usbargs[@]}"
+            --system-map build/linux/out-dp5-storage/kbuild/System.map "${usbargs[@]}" "${swapargs[@]}"
       - name: Check persisted files in actual card backing image
         if: always() && hashFiles('build/exqlem-storage-evidence/sd-guest-write-pass') != ''
         run: |
           set -o pipefail
-          python3 tools/verify_dp5_sd_persist.py build/linux/out-dp5-storage/sd.img build/exqlem-storage-evidence/sd-persist.img | tee build/exqlem-storage-evidence/sd-persistence-verified.txt
+          swapargs=()
+          if [ "${{ matrix.swap || 0 }}" = 1 ]; then swapargs=(--swap); fi
+          python3 tools/verify_dp5_sd_persist.py build/linux/out-dp5-storage/sd.img build/exqlem-storage-evidence/sd-persist.img "${swapargs[@]}" | tee build/exqlem-storage-evidence/sd-persistence-verified.txt
       - name: Retain ${{ matrix.ram }} MiB boot evidence
         if: always()
         uses: actions/upload-artifact@v4

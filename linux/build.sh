@@ -57,6 +57,18 @@ if [ "${DP5_X11_STORAGE:-0}" = 1 ]; then
     [ -z "${DP5_INITRAMFS:-}" ] || { echo "Storage profile requires generated initramfs" >&2; exit 2; }
 fi
 
+# Independent opt-in 4 MiB experiments.
+DP5_KERNEL_GC=${DP5_KERNEL_GC:-0}
+DP5_SWAP=${DP5_SWAP:-0}
+for option in "$DP5_KERNEL_GC" "$DP5_SWAP"; do
+    case "$option" in 0|1) ;; *) echo "Invalid experimental build flag" >&2; exit 2 ;; esac
+done
+if [ "$DP5_KERNEL_GC" = 1 ] || [ "$DP5_SWAP" = 1 ]; then
+    [ "$BOARD" = dp5 ] && [ "${DP5_X11_STORAGE:-0}" = 1 ] && [ "${DP5_X11_RAM:-0}" = 4 ] || {
+        echo "GC and swap experiments require the 4 MiB DP5 storage profile" >&2; exit 2;
+    }
+fi
+
 fetch() {
     local url=$1 file=$2 sha256=$3
     [ -f "$LX/$file" ] || (mkdir -p "$LX" && curl -sSfL -o "$LX/$file" "$url")
@@ -292,6 +304,12 @@ EOF
             "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT/kbuild" "$OUT/kbuild/.config" "$HERE/configs/dp5-x11-4m.fragment" > /dev/null
         fi
         "$KSRC/scripts/config" --file "$OUT/kbuild/.config" --set-val MEMORY_SIZE "$x11_ram"
+        if [ "$DP5_KERNEL_GC" = 1 ]; then
+            "$KSRC/scripts/config" --file "$OUT/kbuild/.config" -e EXPERT -e LD_DEAD_CODE_DATA_ELIMINATION
+        fi
+        if [ "$DP5_SWAP" = 1 ]; then
+            "$KSRC/scripts/config" --file "$OUT/kbuild/.config" -e SWAP -d ZSWAP -d ZRAM -d HIBERNATION
+        fi
     fi
     echo "CONFIG_INITRAMFS_SOURCE=\"$INITRAMFS_SRC\"" >> "$OUT/kbuild/.config"
     if [ "$BOARD" = dp5 ] && [ "${DP5_EXQLEM:-0}" = 1 ]; then
@@ -318,6 +336,18 @@ EOF
             grep -Fx "CONFIG_$option=y" "$OUT/kbuild/.config"
         done
         grep -Fx "CONFIG_MEMORY_SIZE=$x11_ram" "$OUT/kbuild/.config"
+        if [ "$DP5_KERNEL_GC" = 1 ]; then
+            grep -Fx CONFIG_LD_DEAD_CODE_DATA_ELIMINATION=y "$OUT/kbuild/.config"
+        else
+            ! grep -Fx CONFIG_LD_DEAD_CODE_DATA_ELIMINATION=y "$OUT/kbuild/.config" || exit 1
+        fi
+        if [ "$DP5_SWAP" = 1 ]; then
+            grep -Fx CONFIG_SWAP=y "$OUT/kbuild/.config"
+            ! grep -Fx CONFIG_ZSWAP=y "$OUT/kbuild/.config" || exit 1
+            grep -Fx CONFIG_PAGE_SIZE_4KB=y "$OUT/kbuild/.config"
+        else
+            ! grep -Fx CONFIG_SWAP=y "$OUT/kbuild/.config" || exit 1
+        fi
         if [ "$DP5_LEAN_KERNEL" = 1 ]; then
             grep -Fx CONFIG_SH_DP5_LOWRAM=y "$OUT/kbuild/.config"
             grep -Fx CONFIG_INITRAMFS_COMPRESSION_NONE=y "$OUT/kbuild/.config"
@@ -338,6 +368,9 @@ EOF
         ! grep -Eq "^file /bin/(busybox|ccapps|ccomp-x11) " "$INITRAMFS_SRC" || exit 1
     fi
     make O="$OUT/kbuild" -j"$(nproc)" vmlinux
+    if [ "$BOARD" = dp5 ] && [ "${DP5_X11_STORAGE:-0}" = 1 ]; then
+        python3 "$TOP/tools/check_dp5_kernel_sections.py" "$OUT/kbuild/System.map" --gc "$DP5_KERNEL_GC" --swap "$DP5_SWAP" | tee "$OUT/kernel-size.json"
+    fi
     "${CROSS_COMPILE}objcopy" -O binary -R .note -R .comment -S "$OUT/kbuild/vmlinux" "$OUT/vmlinux.bin"
     ls -l "$OUT/vmlinux.bin"
     if [ "$BOARD" = dp5 ]; then

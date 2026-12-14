@@ -104,7 +104,16 @@ static void send_keys(XKeyEvent *ev)
         if(s){strcpy(b,s);n=3;}
     }
     if(info){
-        for(int i=0;i<n;i++)put(b[i]);
+        static char proof[9];
+        static unsigned used;
+        for(int i=0;i<n;i++){
+            put(b[i]);
+            if(used<sizeof(proof)-1)proof[used++]=b[i];
+            else {memmove(proof,proof+1,sizeof(proof)-2);proof[sizeof(proof)-2]=b[i];}
+            if(!strcmp(proof,"cc proof")){
+                puts("X11 INPUT PROOF cc proof");fflush(stdout);
+            }
+        }
     }else if(n>0&&pty>=0){
         for(int i=0;i<n;i++){
             ssize_t k;

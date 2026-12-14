@@ -1,0 +1,6 @@
+# X11 profile only. TinyX may use SysV SHM; Xlib/musl need futex ABI.
+CONFIG_SYSVIPC=y
+CONFIG_FUTEX=y
+CONFIG_EPOLL=y
+CONFIG_SHMEM=y
+CONFIG_TMPFS=y

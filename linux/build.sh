@@ -126,7 +126,22 @@ do_kernel() {
                 DP5_BUSYBOX=$BB_BIN
             fi
             sed -e "s|@BUSYBOX@|$DP5_BUSYBOX|" -e "s|@INIT@|$HERE/rootfs-dp5/init|" "$HERE/rootfs-dp5/initramfs.list.in" > "$INITRAMFS_SRC"
-            if [ "${DP5_EXQLEM:-0}" = 1 ]; then
+            if [ "${DP5_X11:-0}" = 1 ]; then
+                # X11 has a separate memory/size profile. Preserve the proven
+                # C/Java and networking image on prototype/dp5-ccomp.
+                [ "${DP5_EXQLEM:-0}" = 1 ] && [ "${DP5_USB_NET:-0}" = 1 ]
+                X11_OUT="$LX/x11-dp5"
+                bash "$TOP/tools/build-ccomp-x11.sh" "$CROSS_COMPILE" "$X11_OUT"
+                cat >> "$INITRAMFS_SRC" <<EOF
+dir /tmp 01777 0 0
+file /bin/ccomp-x11 $X11_OUT/ccomp-x11 0755 0 0
+file /bin/catwm $X11_OUT/catwm 0755 0 0
+file /bin/cterm $X11_OUT/cterm 0755 0 0
+file /bin/xprobe $X11_OUT/xprobe 0755 0 0
+file /bin/startx $HERE/rootfs-dp5/startx 0755 0 0
+slink /bin/ccomp startx 0777 0 0
+EOF
+            elif [ "${DP5_EXQLEM:-0}" = 1 ]; then
                 SH4CC_OUT="$LX/sh4cc-dp5"
                 SH4CC_SRC="$TOP/third_party/sh4cc/linux"
                 bash "$TOP/tools/build-sh4cc-linux.sh" "$CROSS_COMPILE" "$SH4CC_OUT"
@@ -193,6 +208,9 @@ EOF
     "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT/kbuild" "$OUT/kbuild/.config" "$HERE/configs/$BOARD.fragment" > /dev/null
     if [ "$BOARD" = dp5 ] && [ "${DP5_EXQLEM:-0}" = 1 ] && [ "${DP5_USB_NET:-0}" = 1 ]; then
         "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT/kbuild" "$OUT/kbuild/.config" "$HERE/configs/dp5-usbnet.fragment" > /dev/null
+    fi
+    if [ "$BOARD" = dp5 ] && [ "${DP5_X11:-0}" = 1 ]; then
+        "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT/kbuild" "$OUT/kbuild/.config" "$HERE/configs/dp5-x11.fragment" > /dev/null
     fi
     echo "CONFIG_INITRAMFS_SOURCE=\"$INITRAMFS_SRC\"" >> "$OUT/kbuild/.config"
     if [ "$BOARD" = dp5 ] && [ "${DP5_EXQLEM:-0}" = 1 ]; then

@@ -2,9 +2,9 @@ name: DP5 Linux on ExQlem
 
 on:
   push:
-    branches: [prototype/dp5, prototype/dp5-ccomp]
+    branches: [prototype/dp5-x11]
   pull_request:
-    branches: [prototype/dp5, prototype/dp5-ccomp]
+    branches: [prototype/dp5-x11]
   workflow_dispatch:
 
 permissions:
@@ -30,6 +30,45 @@ jobs:
         with:
           persist-credentials: false
       - run: bash tools/build-ccomp-linux.sh --host-only build/ccomp-host
+      - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libx11-dev x11proto-dev python3-pil libjpeg-turbo8 libslirp0
+      - uses: actions/checkout@v4
+        with:
+          repository: pgavlin/tinyx
+          ref: db4a12b4d2ca65420432ad59f62200a42a4556e3
+          path: build/x11-src/tinyx
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: pyknite/catwm
+          ref: 3b07872258a275fa013257b2c82206a6f4070e5e
+          path: build/x11-src/catwm
+          persist-credentials: false
+      - run: bash tools/build-ccomp-x11.sh --host-only build/x11-host
+      - run: python3 tools/test_ccomp_x11_host.py build/x11-host
+      - name: Retain emulator runtime libraries for local replay
+        if: always()
+        run: |
+          mkdir -p build/qemu-runtime
+          for soname in libjpeg.so.8 libslirp.so.0; do
+            path=$(ldconfig -p | awk -v n="$soname" '$1==n {print $NF;exit}')
+            test -n "$path"
+            cp -L "$path" "build/qemu-runtime/$soname"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: CCOMP-X11-host-evidence
+          path: |
+            build/x11-host/*.png
+            build/x11-host/*.txt
+            build/x11-host/*.json
+            build/x11-host/*.log
+            build/x11-host/ccomp-x11
+            build/x11-host/catwm
+            build/x11-host/cterm
+            build/x11-host/xprobe
+            build/qemu-runtime/
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -84,6 +123,7 @@ jobs:
             build-essential gawk texinfo help2man \
             bc bison flex rsync cpio unzip file wget patch perl \
             python3 python3-pil libncurses-dev libssl-dev libelf-dev \
+            cmake ninja-build pkg-config xsltproc autoconf automake libtool x11proto-dev \
             xz-utils libglib2.0-0t64 libslirp0 libjpeg-turbo8 \
             libgtk-3-0t64 libepoxy0 libpixman-1-0
       - uses: actions/download-artifact@v4
@@ -119,22 +159,26 @@ jobs:
             build/linux/buildroot-2026.08.2
             build/linux/out-br/host
           key: ${{ steps.toolchain-cache.outputs.cache-primary-key }}
-      - name: Fetch pinned Neptune Java sources and class library
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          repository: TheRainbowPhoenix/NTOS_SH4
-          ref: 1477c90611f70b4c6e8983b5854feb90c1706472
-          path: build/neptune-source
+          repository: pgavlin/tinyx
+          ref: db4a12b4d2ca65420432ad59f62200a42a4556e3
+          path: build/x11-src/tinyx
           persist-credentials: false
-          sparse-checkout: |
-            sh4cc/java
-            sh4cc/LICENSE
+      - uses: actions/checkout@v4
+        with:
+          repository: pyknite/catwm
+          ref: 3b07872258a275fa013257b2c82206a6f4070e5e
+          path: build/x11-src/catwm
+          persist-credentials: false
       - name: Build DP5 Linux kernel
         run: |
-          DP5_EXQLEM=1 DP5_USB_NET=1 BOARD=dp5 DP5_CMDLINE="console=ttyDP0 rdinit=/init exqlem.test=1 dp5.usbnet=1" bash linux/build.sh kernel
+          DP5_EXQLEM=1 DP5_USB_NET=1 DP5_X11=1 BOARD=dp5 DP5_CMDLINE="console=ttyDP0 rdinit=/init exqlem.test=1 dp5.x11=1" bash linux/build.sh kernel
           grep -Fx CONFIG_SH_DP5_EXQLEM=y build/linux/out-dp5/kbuild/.config
           grep -Fx CONFIG_BOOT_LINK_OFFSET=0x00800000 build/linux/out-dp5/kbuild/.config
           grep -Fx CONFIG_MEMORY_SIZE=0x00800000 build/linux/out-dp5/kbuild/.config
+          grep -Fx CONFIG_FUTEX=y build/linux/out-dp5/kbuild/.config
+          grep -Fx CONFIG_SYSVIPC=y build/linux/out-dp5/kbuild/.config
           grep -Fx CONFIG_INET=y build/linux/out-dp5/kbuild/.config
           grep -Fx CONFIG_POSIX_TIMERS=y build/linux/out-dp5/kbuild/.config
           grep -Fx CONFIG_COMPAT_32BIT_TIME=y build/linux/out-dp5/kbuild/.config
@@ -197,20 +241,12 @@ jobs:
             build/linux/out-dp5/dp5-initramfs.list
             build/linux/busybox-dp5/busybox.strip
             build/linux/busybox-dp5/busybox.config
-            build/linux/sh4cc-dp5/sh4cc
-            build/linux/sh4cc-dp5/shlink
-            build/linux/sh4cc-dp5/linuxrt.obj
-            build/linux/sh4cc-dp5/*.elf.txt
-            build/linux/sh4cc-dp5/host/*.elf.txt
-            build/linux/sh4java-dp5/sh4java
-            build/linux/sh4java-dp5/RT.PAK
-            build/linux/sh4java-dp5/sh4java.elf.txt
-            build/linux/sh4java-dp5/LICENSE
-            build/linux/sh4java-dp5/UPSTREAM
-            build/linux/ccomp-dp5/ccomp
-            build/linux/ccomp-dp5/ccomp.elf.txt
-            build/linux/ccomp-dp5/host/*.ppm
-            build/linux/ccomp-dp5/host/selftest.txt
+            build/linux/x11-dp5/ccomp-x11
+            build/linux/x11-dp5/catwm
+            build/linux/x11-dp5/cterm
+            build/linux/x11-dp5/xprobe
+            build/linux/x11-dp5/*.elf.txt
+            build/linux/x11-dp5/licenses/
             build/exqlem-loader/dp5ld.elf
             build/exqlem-loader/dp5ld.dis
             build/exqlem-loader/compressed.nm
@@ -218,28 +254,7 @@ jobs:
           if-no-files-found: error
       - name: Fetch released ExQlem and pinned stock ROM fixture
         uses: ./.github/actions/fetch-exqlem
-      - name: Fetch pinned ExQlem USB/IP bridge
-        uses: actions/checkout@v4
-        with:
-          repository: TheRainbowPhoenix/ExQlem
-          ref: 2f57ae77b839ddbade4ef835fe96b454b4d62e8e
-          path: artifacts/exqlem-src
-          persist-credentials: false
-          sparse-checkout: exword/tools
-      - name: Install Linux USB/IP and native CDC Ethernet host driver
-        run: |
-          sudo apt-get install -y usbutils linux-tools-common linux-tools-generic iproute2 iputils-ping
-          if ! sudo modprobe vhci_hcd || ! sudo modprobe cdc_ether; then
-            sudo apt-get install -y "linux-modules-extra-$(uname -r)"
-            sudo modprobe vhci_hcd
-            sudo modprobe cdc_ether
-          fi
-          USBIP=$(find -L /usr/lib/linux-tools -type f -name usbip | sort | tail -1)
-          if [ -z "$USBIP" ]; then USBIP=$(command -v usbip); fi
-          test -x "$USBIP"
-          echo "USBIP=$USBIP" >> "$GITHUB_ENV"
-          sudo "$USBIP" port
-      - name: Boot stock Library, C/Java and native USB/IP CDC Ethernet
+      - name: Boot stock Library and native TinyX CATWM desktop
         run: |
           set -euo pipefail
           qemu=artifacts/exqlem/bin/qemu-system-sh4eb
@@ -254,7 +269,7 @@ jobs:
             --qemu "$qemu" --plugin "$plugin" \
             --fixture "$(dirname "$(dirname "$rom")")" \
             --package build/package/DP5LP --out build/exqlem-evidence \
-            --usbip "$USBIP" --usb-tools artifacts/exqlem-src/exword/tools --ccomp
+            --x11
       - name: Upload boot evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4
@@ -265,6 +280,7 @@ jobs:
             build/exqlem-loader/
             build/linux/busybox-dp5/build.log
             build/linux/busybox-dp5/config.log
+            build/linux/x11-dp5/*.log
             build/linux/out-dp5/kbuild/.config
           if-no-files-found: warn
 

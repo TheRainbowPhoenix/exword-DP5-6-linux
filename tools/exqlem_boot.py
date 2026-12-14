@@ -350,7 +350,7 @@ def boot(args):
             qmp = None
             try:
                 qmp = QMP(work / "qmp.sock", proc)
-                if args.usbip:
+                if args.usbip or args.x11:
                     qmp.vram = 0x0cf00000
                 enter_library(qmp, out)
                 # The new record is appended; use the same row selection
@@ -374,26 +374,27 @@ def boot(args):
                     "kernel_sha256": report["kernel_sha256"],
                     "interactive_command": "pending"}, indent=2))
                 print("DP5 LINUX USERSPACE BOOT PASS", flush=True)
-                def compiler_ready(text):
-                    if "SH4CC NATIVE CHECK FAILED" in text:
-                        raise RuntimeError("native SH4CC compile/link/run failed")
-                    return compiler_completed(text)
-                wait_console(qmp, out, glyphs, compiler_ready, "linux-sh4cc", 120)
-                (out / "sh4cc-verified.json").write_text(json.dumps({
-                    "compiler": "native Neptune SH4CC",
-                    "source": "/examples/hello.c",
-                    "output": HELLO_OUTPUT, "exit_status": 42,
-                    "examples": list(C_EXAMPLES)}, indent=2))
-                print("DP5 NATIVE SH4CC COMPILE LINK RUN PASS", flush=True)
-                def java_ready(text):
-                    if "SH4JC JVM NATIVE CHECK FAILED" in text:
-                        raise RuntimeError("native SH4JC/JVM compile/run failed")
-                    return java_completed(text)
-                wait_console(qmp, out, glyphs, java_ready, "linux-sh4java", 180)
-                (out / "sh4java-verified.json").write_text(json.dumps({
-                    "compiler": "native Neptune SH4JC", "vm": "native SH4JVM",
-                    "source": "/examples/Hello.java", "output": JAVA_OUTPUT}, indent=2))
-                print("DP5 NATIVE JAVA COMPILE AND JVM RUN PASS", flush=True)
+                if not args.x11:
+                    def compiler_ready(text):
+                        if "SH4CC NATIVE CHECK FAILED" in text:
+                            raise RuntimeError("native SH4CC compile/link/run failed")
+                        return compiler_completed(text)
+                    wait_console(qmp, out, glyphs, compiler_ready, "linux-sh4cc", 120)
+                    (out / "sh4cc-verified.json").write_text(json.dumps({
+                        "compiler": "native Neptune SH4CC",
+                        "source": "/examples/hello.c",
+                        "output": HELLO_OUTPUT, "exit_status": 42,
+                        "examples": list(C_EXAMPLES)}, indent=2))
+                    print("DP5 NATIVE SH4CC COMPILE LINK RUN PASS", flush=True)
+                    def java_ready(text):
+                        if "SH4JC JVM NATIVE CHECK FAILED" in text:
+                            raise RuntimeError("native SH4JC/JVM compile/run failed")
+                        return java_completed(text)
+                    wait_console(qmp, out, glyphs, java_ready, "linux-sh4java", 180)
+                    (out / "sh4java-verified.json").write_text(json.dumps({
+                        "compiler": "native Neptune SH4JC", "vm": "native SH4JVM",
+                        "source": "/examples/Hello.java", "output": JAVA_OUTPUT}, indent=2))
+                    print("DP5 NATIVE JAVA COMPILE AND JVM RUN PASS", flush=True)
                 # Exercise the actual KEYSC -> tty -> BusyBox -> LCD path.
                 # AUDIO/F12 maps to space in this DP5 keyboard driver.
                 for key in ["e", "c", "h", "o", "f12", "e", "x", "q", "l", "e", "m", "ret"]:
@@ -404,11 +405,12 @@ def boot(args):
                     "boot": "stock ROM Library -> DP5LP -> Linux -> BusyBox",
                     "kernel_sha256": report["kernel_sha256"],
                     "machine": "sh4a_nofpueb",
-                    "native_compiler": "sh4cc + shlink",
-                    "compiled_program_output": HELLO_OUTPUT,
-                    "compiled_program_exit_status": 42,
-                    "native_java": "sh4jc + sh4jvm",
-                    "java_output": JAVA_OUTPUT,
+                    **({} if args.x11 else {
+                        "native_compiler": "sh4cc + shlink",
+                        "compiled_program_output": HELLO_OUTPUT,
+                        "compiled_program_exit_status": 42,
+                        "native_java": "sh4jc + sh4jvm",
+                        "java_output": JAVA_OUTPUT}),
                     "interactive_command": COMMAND,
                     "interactive_output": "exqlem"}, indent=2))
                 print("EXQLEM DP5 LINUX BOOT AND INTERACTIVE SHELL PASS", flush=True)
@@ -424,6 +426,9 @@ def boot(args):
                 if args.ccomp:
                     from exqlem_ccomp import verify_ccomp
                     verify_ccomp(qmp, out, glyphs, wait_console)
+                if args.x11:
+                    from exqlem_x11 import verify_x11
+                    verify_x11(qmp,out,glyphs,wait_console)
             finally:
                 if qmp is not None:
                     try:
@@ -453,6 +458,8 @@ def main():
     parser.add_argument("--handoff-only", action="store_true",
                         help="run the distinct diagnostic payload, never count as Linux")
     parser.add_argument("--ccomp", action="store_true")
+    parser.add_argument("--x11", action="store_true",
+                        help="test independent TinyX/CATWM graphical profile")
     parser.add_argument("--usbip", type=Path)
     parser.add_argument("--usb-tools", type=Path)
     args = parser.parse_args()

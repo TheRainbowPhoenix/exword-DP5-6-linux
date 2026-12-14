@@ -32,10 +32,11 @@ rm -f /tmp/ccomp-probe-ok /tmp/ccomp-probe.txt /tmp/x11-vi-result /tmp/x11-memor
     done
     echo ok > /tmp/ccomp-probe-ok
     sleep 1
-    pids="$wm $term $editor"
+    pids="wm:$wm st-shell:$term st-vi:$editor"
     for p in /proc/[0-9]*/comm; do
         case "$(cat "$p" 2>/dev/null || :)" in
-            ccomp-x11|vi) pid="${p#/proc/}"; pids="$pids ${pid%/comm}";;
+            ccomp-x11) pid="${p#/proc/}"; pids="$pids server:${pid%/comm}";;
+            vi) pid="${p#/proc/}"; pids="$pids vi:${pid%/comm}";;
         esac
     done
     /bin/x11-memory $pids >/tmp/x11-memory.txt

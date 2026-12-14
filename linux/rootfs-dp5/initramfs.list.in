@@ -20,6 +20,7 @@ slink /bin/ls busybox 0777 0 0
 slink /bin/mount busybox 0777 0 0
 slink /bin/setsid busybox 0777 0 0
 slink /bin/sleep busybox 0777 0 0
+slink /bin/kill busybox 0777 0 0
 slink /bin/uname busybox 0777 0 0
 slink /bin/ifconfig busybox 0777 0 0
 slink /bin/httpd busybox 0777 0 0

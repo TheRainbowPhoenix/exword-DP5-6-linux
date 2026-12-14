@@ -320,6 +320,7 @@ static int pump(struct peer *p,short events)
 int main(int argc,char **argv)
 {
     int display=0,rc=1,tty=0;
+    const char *stage="arguments";
     struct termios original,raw;
     for(int i=0;i<MAX_CLIENTS;i++)peers[i].fd=-1;
     for(int i=1;i<argc;i++){
@@ -329,17 +330,22 @@ int main(int argc,char **argv)
         else{fprintf(stderr,"usage: ccomp-x11 [--headless] [--display N] [--dump PPM]\n");return 2;}
     }
     if(display<0||display>99)return 2;
+    fprintf(stderr,"X11 SERVER ENTER\n");
     umask(077);
     signal(SIGPIPE,SIG_IGN);signal(SIGINT,sig_stop);signal(SIGTERM,sig_stop);signal(SIGHUP,sig_stop);
     if(!headless){
+        stage="tcgetattr";
         if(tcgetattr(0,&original))goto fail;
         raw=original;cfmakeraw(&raw);
+        stage="tcsetattr";
         if(tcsetattr(0,TCSAFLUSH,&raw))goto fail;
         tty=1;
+        stage="open /dev/ccomp";
         lcd=open("/dev/ccomp",O_WRONLY|O_CLOEXEC);if(lcd<0)goto fail;
     }else if(want_dump){
         test_panel=calloc(CC_W*CC_H,2);if(!test_panel)goto fail;
     }
+    stage="TinyX config";
     tinyx_screen_config screen;tinyx_screen_config_init(&screen);
     screen.framebuffer.width=CC_W;screen.framebuffer.height=CC_H;
     static const tinyx_visual_config rgb565={TINYX_VISUAL_TRUE_COLOR,6,64,0xf800,0x07e0,0x001f};
@@ -349,13 +355,19 @@ int main(int argc,char **argv)
     tinyx_config config;tinyx_config_init(&config);config.initial_screen=&screen;
     config.host.monotonic_time_ms=now_ms;config.host.log=logger;
     tinyx_error error;
+    stage="TinyX create";
+    fprintf(stderr,"X11 SERVER CREATE\n");
     if(tinyx_server_create(&config,&server,&error)!=TINYX_OK){fprintf(stderr,"TinyX: %s\n",error.message);goto fail;}
+    stage="RGB565 framebuffer";
     if(tinyx_server_get_framebuffer(server,&fb)!=TINYX_OK ||
        fb.depth!=16 || fb.bits_per_pixel!=16 || fb.stride_bytes!=CC_W*2)goto fail;
     fprintf(stderr,"TinyX RGB565 framebuffer %zu bytes\n",fb.size);
+    stage="Azur setup";
     if(!azrp_cmdq_setup(128,8192))goto fail;
     shader=azrp_register_shader(shade,NULL);if(shader<0)goto fail;
+    stage="X11 socket";
     listen_fd=open_socket(display);if(listen_fd<0){perror("X11 socket");goto fail;}
+    fprintf(stderr,"X11 SERVER LISTEN\n");
     damage(0,0,CC_W,CC_H);
     tinyx_step_result step={.immediate_work=1};
     int stdin_open=1;
@@ -370,6 +382,7 @@ int main(int argc,char **argv)
             if(!p->in_len)f[i+2].events|=POLLIN;else timeout=0;
             if(p->out_len||tinyx_client_receive_pending(p->client))f[i+2].events|=POLLOUT;
         }
+        stage="poll";
         if(poll(f,2+MAX_CLIENTS,timeout)<0&&errno!=EINTR)goto fail;
         if(f[0].revents&POLLIN)accept_peer();
         if(f[1].revents&POLLIN){
@@ -377,12 +390,15 @@ int main(int argc,char **argv)
             if(n<=0)stdin_open=0;else for(int i=0;i<n;i++)input(b[i]);
         }else if(f[1].revents&(POLLHUP|POLLERR))stdin_open=0;
         for(int i=0;i<MAX_CLIENTS;i++)if(peers[i].fd>=0&&pump(&peers[i],f[i+2].revents))drop(&peers[i]);
+        stage="TinyX step";
         CHECK(tinyx_server_step(server,128,&step));
+        stage="Azur repaint";
         if(repaint())goto fail;
     }
     rc=0;
 fail:
-    if(rc)fprintf(stderr,"CCOMP X11 failed: %s\n",server?tinyx_server_last_error(server):strerror(errno));
+    if(rc)fprintf(stderr,"CCOMP X11 failed at %s: errno=%d (%s); TinyX: %s\n",
+        stage,errno,strerror(errno),server?tinyx_server_last_error(server):"-");
     for(int i=0;i<MAX_CLIENTS;i++)drop(&peers[i]);
     if(listen_fd>=0)close(listen_fd);
     if(socket_bound)unlink(socket_path);

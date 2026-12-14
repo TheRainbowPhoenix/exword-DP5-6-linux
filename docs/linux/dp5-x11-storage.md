@@ -99,3 +99,17 @@ actual cause of the earlier lookup failure is not established yet.
 Both native physical kernels are now built and checked against the real
 loader's compressed image/stub/heap staging layout, separately from the
 ExQlem boot. This is a build-time layout check, not a physical boot test.
+
+## Supervisor regression (CI 49279949590)
+
+Both 6 and 8 MiB builds passed SD sector checks, mounted BusyBox, interactive
+shell and physical-loader staging validation. The host X11/vi regression
+also passed. Guest startx failed before any client because the generated
+BusyBox configuration disabled CONFIG_KILL and CONFIG_ASH_JOB_CONTROL;
+/bin/kill did not exist. The script silently redirected its failed kill -0
+check and reported a false server exit. CONFIG_KILL is now mandatory and
+/bin/kill points to the file-backed BusyBox. Both early userspace and
+startx execute a real signal-0 check against their own PID. A subsequent
+process exit includes its wait status and startup-stage diagnostics; CI
+captures those lines before treating the session as failed. This fixes a
+supervision defect, not proof of a working guest X11 session or 6 MiB fit.

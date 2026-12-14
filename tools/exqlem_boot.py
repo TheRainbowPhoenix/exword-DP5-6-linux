@@ -430,6 +430,8 @@ def boot(args):
                     "machine": "sh4a_nofpueb",
                     "kernel_sha256": report["kernel_sha256"],
                     "interactive_command": "pending"}, indent=2))
+                if args.x11:
+                    assert "DP5 X11 SUPERVISOR PASS" in boot_text, boot_text
                 print("DP5 LINUX USERSPACE BOOT PASS", flush=True)
                 if not args.x11:
                     def compiler_ready(text):

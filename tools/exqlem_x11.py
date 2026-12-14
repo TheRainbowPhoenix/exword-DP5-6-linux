@@ -10,15 +10,21 @@ def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8):
     # Pixel colors alone are not a reliable readiness predicate.
     deadline=time.monotonic()+120
     last=None
+    supervisor_ready=False
     while time.monotonic()<deadline:
         state=qmp.console(out,glyphs)
         if state!=last:
             print("X11 startup console:\n"+state,flush=True)
             last=state
+        supervisor_ready |= "X11 SUPERVISOR READY" in state
         if "X11 START FAILED" in state or "Out of memory" in state:
             qmp.shot(out,"x11-start-failed")
-            raise RuntimeError("guest reported X11 startup failure")
+            (out/"x11-start-failed.txt").write_text(state)
+            raise RuntimeError("guest reported X11 startup failure:\n"+state)
         if "X11 DESKTOP READY" in state:
+            # Boot already validates the applet; record this additional
+            # startup marker when the 40-row console has not scrolled it off.
+            (out/"x11-supervisor.json").write_text(json.dumps({"startup_marker_seen":supervisor_ready}))
             qmp.shot(out,"x11-desktop")
             break
         time.sleep(1)

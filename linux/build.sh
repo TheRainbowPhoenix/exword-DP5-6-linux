@@ -96,7 +96,7 @@ do_busybox_dp5() {
             cat "$BB_DIR/config.log" >&2
             exit 1
         }
-        for option in CONFIG_ASH_TEST CONFIG_TEST CONFIG_TEST1; do
+        for option in CONFIG_ASH_TEST CONFIG_TEST CONFIG_TEST1 CONFIG_KILL; do
             grep -Fx "$option=y" .config
         done
         cp .config "$BB_DIR/busybox.config"
@@ -280,6 +280,7 @@ EOF
             grep -Fx "CONFIG_$option=y" "$OUT/kbuild/.config"
         done
         grep -Fx "CONFIG_MEMORY_SIZE=$x11_ram" "$OUT/kbuild/.config"
+        grep -Fx "slink /bin/kill busybox 0777 0 0" "$INITRAMFS_SRC"
         ! grep -Eq "^file /bin/(busybox|ccapps|ccomp-x11) " "$INITRAMFS_SRC" || exit 1
     fi
     make O="$OUT/kbuild" -j"$(nproc)" vmlinux

@@ -20,7 +20,13 @@ case "$(cat /proc/cmdline)" in
            [ -x /bin/sh ] && ls /bin/sh >/dev/null; then
             sh -c 'echo EXQLEM USERSPACE OK'
             case "$(cat /proc/cmdline)" in
-                *dp5.x11=1*) echo "DP5 X11 PROFILE" ;;
+                *dp5.x11=1*)
+                    if /bin/kill -0 "$"; then
+                        echo "DP5 X11 SUPERVISOR PASS"
+                    else
+                        echo "EXQLEM USERSPACE CHECK FAILED"
+                    fi
+                    echo "DP5 X11 PROFILE" ;;
                 *)
                     if ! /examples/sh4cc-test; then
                         echo "SH4CC NATIVE CHECK FAILED"

@@ -67,3 +67,6 @@ CONFIG_FREE=y
 CONFIG_WC=y
 CONFIG_CMP=y
 CONFIG_PRINTF=y
+
+# startx supervises background processes; ash job control is disabled.
+CONFIG_KILL=y

@@ -1,0 +1,30 @@
+#!/bin/sh
+# Mount an existing FAT volume, never format it or copy executables to RAM.
+# dp5.apps=/dev/dp5fugue (raw NOR adapter) or a native SD partition.
+set -eu
+ready() {
+    [ -f /apps/DP5X11/CCSERVER.BIN ] && [ -x /apps/DP5X11/CCSERVER.BIN ] &&
+    [ -f /apps/DP5X11/CCAPPS.BIN ] && [ -x /apps/DP5X11/CCAPPS.BIN ]
+}
+if ready; then exit 0; fi
+device=
+for arg in $(cat /proc/cmdline); do
+    case "$arg" in dp5.apps=/dev/*) device=${arg#dp5.apps=} ;; esac
+done
+if [ -z "$device" ] || [ ! -b "$device" ]; then
+    echo "X11 storage unavailable: set dp5.apps=/dev/<FAT partition>"
+    exit 1
+fi
+# Do not follow a second mount over a failed/empty package.
+while read -r dev target rest; do
+    if [ "$target" = /apps ]; then
+        echo "X11 storage already mounted, but package files missing"
+        exit 1
+    fi
+done < /proc/mounts
+mount -t vfat -o ro,exec,uid=0,gid=0,fmask=0022,dmask=0022 "$device" /apps
+if ! ready; then
+    echo "X11 package missing: /apps/DP5X11/{CCSERVER,CCAPPS}.BIN"
+    exit 1
+fi
+echo "DP5 X11 STORAGE READY"

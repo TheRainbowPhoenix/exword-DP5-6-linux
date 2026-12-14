@@ -2,5 +2,6 @@
 obj-y	:= setup.o lcd.o console.o keys.o
 
 ifeq ($(CONFIG_SH_DP5_EXQLEM),y)
-obj-$(CONFIG_INET) += usb_ecm.o ccomp_dev.o
+obj-$(CONFIG_INET) += usb_ecm.o
 endif
+obj-$(CONFIG_SH_DP5_CCOMP) += ccomp_dev.o

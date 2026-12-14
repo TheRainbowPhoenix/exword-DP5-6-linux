@@ -35,4 +35,18 @@ xloadcols(void) {
 replace("else\n\t\ttputs(buf, ret);", "else if(ret == 0)\n\t\texit(0);\n\telse\n\t\ttputs(buf, ret);")
 replace("if(select(MAX(xfd, cmdfd)+1, &rfd, NULL, NULL, NULL) < 0) {",
         "struct timeval tv = {0,0};\n\t\tif(select(MAX(xfd, cmdfd)+1, &rfd, NULL, NULL, XPending(xw.dis) ? &tv : NULL) < 0) {")
+# The terminal already retains its entire character grid and redraws on
+# Expose/ConfigureNotify. Draw into its window; avoid a second server pixmap
+# for each terminal. Keep the BORDER offsets formerly supplied by XCopyArea.
+pixmap = "xw.buf = XCreatePixmap(xw.dis, xw.win, xw.bufw, xw.bufh, XDefaultDepth(xw.dis, xw.scr));"
+assert s.count(pixmap) == 2
+s = s.replace(pixmap, "xw.buf = xw.win;")
+replace("XFreePixmap(xw.dis, xw.buf);", "")
+copy = "XCopyArea(xw.dis, xw.buf, xw.win, dc.gc, 0, 0, xw.bufw, xw.bufh, BORDER, BORDER);"
+assert s.count(copy) == 2
+s = s.replace(copy, "")
+replace("x1 * xw.cw, y1 * xw.ch,", "BORDER + x1 * xw.cw, BORDER + y1 * xw.ch,")
+replace("int winx = x*xw.cw, winy = y*xw.ch + dc.font->ascent,", "int winx = BORDER + x*xw.cw, winy = BORDER + y*xw.ch + dc.font->ascent,")
+replace("XRectangle r = { x * xw.cw, y * xw.ch, xw.cw, xw.ch };", "XRectangle r = { BORDER + x * xw.cw, BORDER + y * xw.ch, xw.cw, xw.ch };")
+replace("XFillRectangle(xw.dis, xw.buf, dc.gc, 0, 0, xw.bufw, xw.bufh);", "XFillRectangle(xw.dis, xw.buf, dc.gc, 0, 0, xw.w, xw.h);")
 (p/"st.c").write_text(s)

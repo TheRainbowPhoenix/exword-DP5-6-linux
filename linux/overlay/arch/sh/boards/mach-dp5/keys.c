@@ -152,7 +152,7 @@ static void dp5_keys_poll(struct timer_list *t)
 			if (!(edge & 1))
 				continue;
 			edge_seen = true;
-#if defined(CONFIG_SH_DP5_EXQLEM) && defined(CONFIG_INET)
+#if defined(CONFIG_SH_DP5_CCOMP)
 			/* AUDIO toggles the symbol keyboard only while ccomp owns LCD. */
 			if (k * 16 + b == KC(68) && dp5_lcd_owned()) {
 				out[0] = 0x1d;

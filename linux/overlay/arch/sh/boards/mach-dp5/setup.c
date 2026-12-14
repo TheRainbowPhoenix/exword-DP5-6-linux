@@ -21,6 +21,9 @@ static void __init dp5_setup(char **cmdline_p)
 static void __init dp5_mem_reserve(void)
 {
 	memblock_reserve(DP5_VRAM_PHYS, DP5_VRAM_RESERVE);
+#ifdef CONFIG_SH_DP5_STORAGE
+	memblock_reserve(DP5_CCOMP_DMA_PHYS, DP5_CCOMP_DMA_RESERVE);
+#endif
 }
 
 static struct sh_machine_vector mv_dp5 __initmv = {

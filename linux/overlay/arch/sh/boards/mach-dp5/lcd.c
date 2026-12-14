@@ -33,10 +33,8 @@
 
 static DEFINE_RAW_SPINLOCK(dp5_lcd_lock);
 static unsigned long dma_wait = DMA_WAIT_MAX;
-#if defined(CONFIG_SH_DP5_EXQLEM) && defined(CONFIG_INET)
+#if defined(CONFIG_SH_DP5_CCOMP)
 #include "ccomp_abi.h"
-/* Emulator upper RAM, outside Linux's 8 MiB and console VRAM. */
-#define CCOMP_DMA_PHYS 0x0cf60000UL
 static bool graphics_owner;
 bool dp5_lcd_owned(void) { return READ_ONCE(graphics_owner); }
 #endif
@@ -67,7 +65,7 @@ static void panel_cmd(u16 cmd)
 	portr_set(DP5_PORTR_RS, true);
 }
 
-#if defined(CONFIG_SH_DP5_EXQLEM) && defined(CONFIG_INET)
+#if defined(CONFIG_SH_DP5_CCOMP)
 static void panel_window(unsigned int x, unsigned int y, unsigned int w, unsigned int h)
 {
 	unsigned int x2 = x + w - 1, y2;
@@ -105,7 +103,7 @@ static void dma_lines(unsigned int first, unsigned int lines)
 {
 	dma_pixels(DP5_VRAM_PHYS + first * DP5_LCD_W * 2, DP5_LCD_W * lines);
 }
-#if defined(CONFIG_SH_DP5_EXQLEM) && defined(CONFIG_INET)
+#if defined(CONFIG_SH_DP5_CCOMP)
 int dp5_lcd_claim(void)
 {
 	unsigned long flags;
@@ -136,7 +134,7 @@ int dp5_lcd_present(unsigned int x, unsigned int y, unsigned int w, unsigned int
 	else {
 		panel_window(x, y, w, h);
 		panel_cmd(0x2c);
-		ret = dma_pixels(CCOMP_DMA_PHYS, w * h) ? 0 : -EIO;
+		ret = dma_pixels(DP5_CCOMP_DMA_PHYS, w * h) ? 0 : -EIO;
 	}
 	raw_spin_unlock_irqrestore(&dp5_lcd_lock, flags);
 	return ret;
@@ -153,7 +151,7 @@ void dp5_lcd_refresh(unsigned int top)
 		local_irq_save(flags);
 	else
 		raw_spin_lock_irqsave(&dp5_lcd_lock, flags);
-#if defined(CONFIG_SH_DP5_EXQLEM) && defined(CONFIG_INET)
+#if defined(CONFIG_SH_DP5_CCOMP)
 	if (graphics_owner && !bypass) {
 		raw_spin_unlock_irqrestore(&dp5_lcd_lock, flags);
 		return;

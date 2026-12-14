@@ -1,5 +1,8 @@
 #!/bin/sh
 set -e
+if [ -x /bin/x11-mount ]; then
+    /bin/x11-mount || exit 1
+fi
 mkdir -p /dev/pts /tmp
 if [ ! -e /dev/pts/ptmx ]; then
     mount -t devpts -o mode=620,ptmxmode=0666 devpts /dev/pts

@@ -12,7 +12,11 @@
 #include <linux/sizes.h>
 
 /* OS frame buffer: 528x320, 16 bit per pixel (RGB565 as the SDK's create_rgb16). */
-#if defined(CONFIG_SH_DP5_EXQLEM) && defined(CONFIG_INET)
+#if defined(CONFIG_SH_DP5_STORAGE)
+/* Both buffers are accounted for in the eight-MiB physical budget. */
+#define DP5_VRAM_PHYS           0x0c7a0000UL
+#define DP5_VRAM_P2             0xac7a0000UL
+#elif defined(CONFIG_SH_DP5_CCOMP)
 /* Networking enlarges the kernel. Keep VRAM out of Linux's lower 8 MiB
  * and away from the compressed image/stub at 0x0c800000..0x0c9fffff. */
 #define DP5_VRAM_PHYS		0x0cf00000UL
@@ -25,6 +29,18 @@
 #define DP5_LCD_H		320
 #define DP5_VRAM_BYTES		(DP5_LCD_W * DP5_LCD_H * 2)	/* 0x52800 */
 #define DP5_VRAM_RESERVE	ALIGN(DP5_VRAM_BYTES, PAGE_SIZE)
+#ifdef CONFIG_SH_DP5_CCOMP
+#include "ccomp_abi.h"
+#ifdef CONFIG_SH_DP5_STORAGE
+#define DP5_CCOMP_DMA_PHYS (DP5_VRAM_PHYS + DP5_VRAM_RESERVE)
+#define DP5_CCOMP_DMA_LIMIT 0x0c800000UL
+#else
+#define DP5_CCOMP_DMA_PHYS 0x0cf60000UL
+#define DP5_CCOMP_DMA_LIMIT 0x0d000000UL
+#endif
+#define DP5_CCOMP_DMA_P2 (DP5_CCOMP_DMA_PHYS | 0xa0000000UL)
+#define DP5_CCOMP_DMA_RESERVE ALIGN(CC_W * CC_FRAG * 2, PAGE_SIZE)
+#endif
 
 /* External LCD IC: 16 bit port (area 5) and the register-select pin on PORTR bit 4 (0 = command). */
 #define DP5_LCD_PORT_PHYS	0x14000000UL
@@ -51,7 +67,7 @@
 #define DP5_LCD_RING		0
 
 void dp5_lcd_refresh(unsigned int top);
-#if defined(CONFIG_SH_DP5_EXQLEM) && defined(CONFIG_INET)
+#if defined(CONFIG_SH_DP5_CCOMP)
 bool dp5_lcd_owned(void);
 int dp5_lcd_claim(void);
 void dp5_lcd_release(void);

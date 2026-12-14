@@ -7,7 +7,6 @@
 #include <linux/uaccess.h>
 #include "dp5.h"
 #include "ccomp_abi.h"
-#define CCOMP_DMA_P2 0xacf60000UL
 static DEFINE_MUTEX(writer);
 static int display_open(struct inode *inode, struct file *file)
 {
@@ -36,7 +35,7 @@ static ssize_t display_write(struct file *file, const char __user *data,
 		return -EINVAL;
 	if (mutex_lock_interruptible(&writer))
 		return -ERESTARTSYS;
-	if (copy_from_user((void *)CCOMP_DMA_P2, data + sizeof(w), bytes))
+	if (copy_from_user((void *)DP5_CCOMP_DMA_P2, data + sizeof(w), bytes))
 		ret = -EFAULT;
 	else
 		ret = dp5_lcd_present(w.x, w.y, w.w, w.h);
@@ -52,7 +51,7 @@ static struct miscdevice display = {
 };
 static int __init display_init(void)
 {
-	BUILD_BUG_ON(CCOMP_DMA_P2 + CC_W * CC_FRAG * 2 > 0xad000000UL);
+	BUILD_BUG_ON(DP5_CCOMP_DMA_PHYS + DP5_CCOMP_DMA_RESERVE > DP5_CCOMP_DMA_LIMIT);
 	return misc_register(&display);
 }
 device_initcall(display_init);

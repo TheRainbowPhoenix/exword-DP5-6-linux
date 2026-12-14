@@ -135,14 +135,19 @@ static void row_shader(void *uniform,void *cmd,void *frag)
         unsigned ch=p->ch>=32 && p->ch<=126?p->ch:'?';
         const unsigned char *glyph=dp5_font8x8[ch-32];
         int off=col*8-azrp_left;
+        /* Four opaque pixel pairs, in native endian order. Avoid
+         * per-pixel conditionals in the inner loop. Aligned longword
+         * memcpy is inlined by GCC for SH4A and for the host test. */
+        uint32_t palette[4];
+        for(unsigned i=0;i<4;i++) {
+            uint16_t pair[2]={i&2?p->fg:p->bg,i&1?p->fg:p->bg};
+            memcpy(&palette[i],pair,4);
+        }
         for(int y=0;y<8;y++) {
             uint16_t *d=dst+y*stride+off;
             unsigned bits=glyph[y];
-            for(int x=0;x<8;x+=2) {
-                uint16_t pair[2]={(bits&(128>>x))?p->fg:p->bg,
-                                  (bits&(64>>x))?p->fg:p->bg};
-                memcpy(d+x,pair,4);
-            }
+            for(int x=0;x<8;x+=2)
+                memcpy(d+x,&palette[(bits>>(6-x))&3],4);
         }
     }
 }

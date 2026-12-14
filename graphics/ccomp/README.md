@@ -61,3 +61,13 @@ First host regression (49213467344): initial 168960 pixels, idle 0,
 keyboard 54912, selection 2560, space 256. No FPS claim until real
 hardware is profiled. A 10 ms full screen transfer is the user's DP6
 measurement, not a benchmark of this port.
+
+The guest test additionally quantizes actual LCD captures to RGB565
+and compares them with the host's rendered desktop, keyboard and
+restored PPMs. It requires the demo's exact total of 71 submitted
+windows and 284160 pixels across six state changes (including the
+first full frame). Finally, it launches the actual PTY shell and
+types echo ccproof using physical letters and the on-screen SPACE,
+requires the standalone ccproof output, exits, and checks restoration.
+The opaque shader precomputes four native-endian RGB565 pixel pairs
+per cell, then uses aligned longword writes without per-pixel branches.

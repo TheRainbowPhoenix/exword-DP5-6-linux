@@ -202,6 +202,11 @@ do_kernel() {
                     install -m 0644 "$SH4CC_OUT/linuxrt.obj" "$OUT/storage/DP5X11/LINUXRT.OBJ"
                     install -m 0755 "$SH4CC_SRC/cc" "$OUT/storage/DP5X11/CC.SH"
                     cp -a "$SH4CC_SRC/include" "$OUT/storage/DP5X11/INCLUDE"
+                    bash "$TOP/tools/build-mqjs-linux.sh" "$CROSS_COMPILE" "$OUT/mqjs" "$X11_OUT/xlib"
+                    install -m 0755 "$OUT/mqjs/mqjs" "$OUT/storage/DP5X11/MQJS.BIN"
+                    install -m 0644 "$OUT/mqjs/DINO.JS" "$OUT/storage/DP5X11/DINO.JS"
+                    install -m 0644 "$TOP/graphics/ccomp/x11/line.js" "$OUT/storage/DP5X11/LINE.JS"
+                    install -m 0644 "$TOP/graphics/ccomp/x11/web.js" "$OUT/storage/DP5X11/WEB.JS"
                 fi
                 (cd "$OUT/storage/DP5X11" && sha256sum *.BIN > SHA256.TXT)
                 if [ -d "$X11_OUT/licenses" ]; then
@@ -250,6 +255,8 @@ EOF
 slink /bin/sh4cc /apps/dp5x11/sh4cc.bin 0777 0 0
 slink /bin/shlink /apps/dp5x11/shlink.bin 0777 0 0
 slink /bin/cc /apps/dp5x11/cc.sh 0777 0 0
+slink /bin/mqjs /apps/dp5x11/mqjs.bin 0777 0 0
+slink /bin/js mqjs 0777 0 0
 slink /include /apps/dp5x11/include 0777 0 0
 dir /lib 0755 0 0
 dir /lib/sh4cc 0755 0 0

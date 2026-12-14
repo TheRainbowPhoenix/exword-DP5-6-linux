@@ -154,7 +154,7 @@ def wait_usbip_import(run, usbip, timeout=15):
         time.sleep(min(.25, remaining))
 
 
-def verify_usbnet(port, usbip, tools, out, start_telnet=None, desktop=None, stop_http=None):
+def verify_usbnet(port, usbip, tools, out, start_telnet=None, desktop=None, stop_http=None, desktop_dev=False):
     tools = tools.resolve()
     usbip = str(usbip.resolve())
     sys.path.insert(0, str(tools))
@@ -259,7 +259,32 @@ def verify_usbnet(port, usbip, tools, out, start_telnet=None, desktop=None, stop
             def live_ping():
                 run(*prefix, "ping", "-I", iface, "-c", "3", "-W", "5",
                     "-s", "1200", GUEST_IP, timeout=30)
-            desktop(live_ping)
+            if desktop_dev:
+                webroot=out/"js-http-root"
+                webroot.mkdir(exist_ok=True)
+                payload="DP5-JS-"+secrets.token_hex(8)+"\n"
+                (webroot/"index.html").write_text(payload)
+                (out/"js-http-expected.txt").write_text(payload)
+                with (out/"js-http-host.log").open("w") as log:
+                    webproc=subprocess.Popen([*prefix,sys.executable,"-u","-m","http.server","8081",
+                        "--bind",HOST_IP,"--directory",str(webroot.resolve())],
+                        stdout=log,stderr=subprocess.STDOUT)
+                    try:
+                        deadline=time.monotonic()+15
+                        while True:
+                            try:
+                                run(*prefix,"curl","-fsS",f"http://{HOST_IP}:8081/",timeout=3)
+                                break
+                            except Exception:
+                                if webproc.poll() is not None or time.monotonic()>deadline: raise
+                                time.sleep(.2)
+                        desktop(live_ping)
+                    finally:
+                        for pid in run("sudo","ip","netns","pids",ns).split():
+                            run("sudo","kill","-TERM",pid)
+                        webproc.wait(timeout=10)
+            else:
+                desktop(live_ping)
             (out / "usbnet-verified.json").write_text(json.dumps({
                 "transport": "SH7305 USB device FIFO -> USB/IP -> native Linux cdc_ether",
                 "host": HOST_IP, "guest": GUEST_IP, "interface": iface,

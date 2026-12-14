@@ -1,0 +1,9 @@
+# Optional DP5 X11 development desktop
+
+Build profile: 8MiB-net-desktop-dev. Compiler, runtime, headers and scripts reside in the read-only FAT application partition; normal low-RAM profiles do not load them. F1 opens a terminal, F2 cycles focus, F3 opens the launcher, F4 requests WM_DELETE_WINDOW. Escape is passed to applications (vi needs it); JavaScript demos handle Escape to exit. The touchscreen symbol keyboard is toggled by AUDIO (F12 in ExQlem).
+
+Mount writable storage with sddata. In vi save a C file to /data/hello.c, then in another terminal run cc /data/hello.c -o /tmp/hello and /tmp/hello. The cc wrapper invokes native sh4cc and shlink. The CI scenario types symbols and spaces using the real emulated pen; the host checks the persisted source, SH ELF and output, not merely screenshots.
+
+JavaScript: mqjs /apps/dp5x11/line.js, mqjs /apps/dp5x11/dino.js, mqjs /apps/dp5x11/web.js http://192.168.77.1:8081/. The Linux adapter reuses the pinned Edelweiss ROM generator and Dino demo with a subset of gint drawing, key/touch events and sprite calls. It uses native Xlib, a 160 KiB VM heap, and a distinct big-endian Linux GC pointer-chain tag. No bare-metal driver/EDL ABI is required. net.get supports plain HTTP/1.0 GET, IPv4 DNS and TCP, bounded responses (16 KiB including headers), with no TLS, redirects, chunk decoding or remote JS execution. CI serves a randomized plain-text payload on the isolated USB Ethernet host and verifies exact bytes written to SD. Public HTTP requires appropriate external routing/DNS; the CI service does not depend on the public Internet.
+
+These are experimental paths, not hardware-certified. Physical pen polling is opt-in until real calibration is verified. Full builds and all end-to-end proofs must pass before lowering RAM for the development profile.

@@ -558,7 +558,8 @@ def boot(args):
                                        network_probe=live_ping, sd_swap=getattr(args,"sd_swap",False),
                                        desktop_dev=getattr(args,"desktop_dev",False))
                         verify_usbnet(usb_port,args.usbip,args.usb_tools,out,
-                                      desktop=desktop,stop_http=stop_http)
+                                      desktop=desktop,stop_http=stop_http,
+                                      desktop_dev=getattr(args,"desktop_dev",False))
                     else:
                         verify_x11(qmp,out,glyphs,wait_console,ram_mib=args.ram_mib,
                                    sd_swap=getattr(args,"sd_swap",False))

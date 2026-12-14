@@ -88,4 +88,34 @@ def verify_desktop_dev(qmp,out):
     qmp.press("f4",2,hold=.4)
     closed=qmp.shot(out,"x11-f4-closed")
     assert ImageChops.difference(opened,closed).getbbox(),"F4 did not repaint"
-    print("DP5 TOUCH C SESSION SENT; HOST SD PROOF REQUIRED",flush=True)
+    # Launch from the real F3 menu and select line demo by touch. The
+    # menu is the third tile (right column, lower half); row 2 of 4.
+    qmp.press("f3",2,hold=.4)
+    qmp.shot(out,"x11-launcher")
+    # Use keyboard selection of the menu item, then touch the game itself.
+    qmp.press("down",.4,hold=.35)
+    qmp.press("ret",2,hold=.35)
+    line=qmp.shot(out,"x11-js-line")
+    # RGB565 red and green diagonals must both be visible in the LCD.
+    rgb=line.convert("RGB")
+    pixels=list(rgb.getdata())
+    assert sum(r>180 and g<70 and b<70 for r,g,b in pixels)>25,"missing red JS line"
+    assert sum(g>180 and r<70 and b<70 for r,g,b in pixels)>25,"missing green JS line"
+    qmp.press("f4",2,hold=.4)
+    qmp.touch(120,80)
+    t.command("mqjs /apps/dp5x11/dino.js")
+    time.sleep(3)
+    dino=qmp.shot(out,"x11-js-dino")
+    qmp.touch(420,245,gap=.3,hold=.35)
+    time.sleep(.6)
+    running=qmp.shot(out,"x11-js-dino-running")
+    assert ImageChops.difference(dino,running).getbbox(),"Dino touch did not change frame"
+    qmp.press("f4",2,hold=.4)
+    qmp.touch(120,80)
+    t.command("mqjs /apps/dp5x11/web.js >/data/web.txt")
+    time.sleep(12)
+    qmp.shot(out,"x11-js-web")
+    qmp.press("f4",2,hold=.4)
+    qmp.touch(120,80)
+    t.command("sync")
+    print("DP5 TOUCH C AND JS SESSION SENT; HOST SD PROOF REQUIRED",flush=True)

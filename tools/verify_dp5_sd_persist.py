@@ -22,7 +22,7 @@ def check_writable_extents(old, new, data_start, data_count, swap=False):
     assert old[end:] == new[end:], "sectors beyond swap changed"
 
 
-def verify(original, written, swap=False, dev=False):
+def verify(original, written, swap=False, dev=False, js_expected=None):
     old = original.read_bytes()
     new = written.read_bytes()
     assert len(old) == len(new) and old[:512] == new[:512], "MBR modified"
@@ -56,6 +56,11 @@ def verify(original, written, swap=False, dev=False):
             subprocess.run(["python3",str(Path(__file__).with_name("check_sh4cc_elf.py")),str(tmp/"hello.elf")],check=True)
             assert extract(written,data_start,"F1.TXT",tmp/"f1.txt")==b"new\n"
             print("DP5 TOUCH VI NATIVE SH4CC HELLO ELF AND F1 FILE PASS")
+            if js_expected is not None:
+                expected=js_expected.read_bytes().strip()
+                assert expected.startswith(b"DP5-JS-")
+                assert extract(written,data_start,"WEB.TXT",tmp/"web.txt").strip()==expected
+                print("DP5 JS NATIVE HTTP NONCE PASS")
     return {"data_partition_lba":data_start, "proof_bytes":8192,
             "application_sha256":hashes, "persistent_file_verified":True,
             "swap_partition_allowed":swap}
@@ -66,6 +71,7 @@ if __name__ == "__main__":
     p.add_argument("written",type=Path)
     p.add_argument("--swap", action="store_true", help="allow only partition 3 swap payload writes")
     p.add_argument("--dev", action="store_true", help="require touchscreen-generated native C proof")
+    p.add_argument("--js-expected",type=Path)
     a=p.parse_args()
-    print(json.dumps(verify(a.original,a.written,swap=a.swap,dev=a.dev),indent=2))
+    print(json.dumps(verify(a.original,a.written,swap=a.swap,dev=a.dev,js_expected=a.js_expected),indent=2))
     print("DP5 SD HOST PERSISTENCE PASS")

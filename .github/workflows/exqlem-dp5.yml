@@ -224,6 +224,20 @@ jobs:
           ref: 223909e008bae6fce33cc1ad72e8480fc36805ca
           path: build/x11-src/st
           persist-credentials: false
+      - uses: actions/checkout@v4
+        if: matrix.dev == 1
+        with:
+          repository: TheRainbowPhoenix/edelweiss-mquickjs
+          ref: e90728ea6aa797c94d24daadad01dd18a9dd77fc
+          path: build/mqjs-src/edelweiss
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: matrix.dev == 1
+        with:
+          repository: bellard/mquickjs
+          ref: 7dbcb772e3370951dda120de9ce38a749b5ca6eb
+          path: build/mqjs-src/engine
+          persist-credentials: false
       - name: Build storage-backed X11 with ${{ matrix.ram }} MiB guest RAM
         run: |
           set -euo pipefail
@@ -393,7 +407,7 @@ jobs:
           swapargs=()
           if [ "${{ matrix.swap || 0 }}" = 1 ]; then swapargs=(--swap); fi
           devargs=()
-          if [ "${{ matrix.dev || 0 }}" = 1 ]; then devargs=(--dev); fi
+          if [ "${{ matrix.dev || 0 }}" = 1 ]; then devargs=(--dev --js-expected build/exqlem-storage-evidence/js-http-expected.txt); fi
           python3 tools/verify_dp5_sd_persist.py build/linux/out-dp5-storage/sd.img build/exqlem-storage-evidence/sd-persist.img "${swapargs[@]}" "${devargs[@]}" | tee build/exqlem-storage-evidence/sd-persistence-verified.txt
       - name: Retain ${{ matrix.ram }} MiB boot evidence
         if: always()

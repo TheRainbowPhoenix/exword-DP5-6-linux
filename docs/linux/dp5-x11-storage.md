@@ -172,3 +172,10 @@ change. Physical builds do NOT enable SD writes by default. No NAND/NOR
 write paths are enabled. The physical clock/pin and SDSC compatibility
 still need real-device testing; SD write persistence is not yet a passed
 CI result until the new run succeeds.
+
+The 4 MiB profile now pins TinyX 294bc96ea5e377962c0efd2646cb5aa291a49ad8 and selects an 8-bit RGB332
+TrueColor root (528x320, 168960 bytes), saving 165 KiB relative to RGB565.
+The Azur fragment shader expands RGB332 to the physical RGB565 panel;
+6 and 8 MiB retain native RGB565. Both CATWM/st use actual visual masks.
+The host tests require both root formats and real X11/vi behavior; the
+4 MiB guest must still demonstrate the entire session, with no swap.

@@ -25,6 +25,8 @@ s=s[:a]+'''static unsigned long
 dp5_pixel(Visual *v, unsigned long rgb) {
     if(v->red_mask == 0xf800 && v->green_mask == 0x07e0 && v->blue_mask == 0x001f)
         return ((rgb >> 8) & 0xf800) | ((rgb >> 5) & 0x07e0) | ((rgb >> 3) & 0x001f);
+    if(v->red_mask == 0xe0 && v->green_mask == 0x1c && v->blue_mask == 0x03)
+        return ((rgb >> 16) & 0xe0) | ((rgb >> 11) & 0x1c) | ((rgb >> 6) & 0x03);
     if(v->red_mask == 0xff0000 && v->green_mask == 0xff00 && v->blue_mask == 0xff)
         return rgb;
     die("DP5 st unsupported TrueColor visual\\n");

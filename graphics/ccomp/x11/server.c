@@ -2,6 +2,7 @@
 /* ccomp X11 host: TinyX owns X windows; Azur presents damage to R61523. */
 #define _GNU_SOURCE
 #include "tinyx.h"
+#include "tinyx-display.h"
 #include "azrp.h"
 #include "font8x8_basic.h"
 #include <errno.h>
@@ -129,13 +130,21 @@ static void shade(void *u,void *c,void *fragment)
     uint16_t *dst=fragment;
     int y0=azrp_fragment*CC_FRAG;
     for(int y=y0;y<y0+CC_FRAG;y++){
-        const uint16_t *src=(const void*)((const unsigned char*)fb.pixels+y*fb.stride_bytes);
+        const unsigned char *src=(const unsigned char*)fb.pixels+y*fb.stride_bytes;
         if(keyboard&&y>=OSK_Y){
             for(int x=azrp_left;x<azrp_right;x++)*dst++=osk_pixel(x,y);
         } else {
+#ifdef TINYX_DP5_RGB332
+            for(int x=azrp_left;x<azrp_right;x++) {
+                unsigned v=src[x], r=v>>5, g=(v>>2)&7, b=v&3;
+                *dst++=(((r<<2)|(r>>1))<<11) |
+                       (((g<<3)|g)<<5) | ((b<<3)|(b<<1)|(b>>1));
+            }
+#else
             size_t n=(size_t)(azrp_right-azrp_left);
-            memcpy(dst,src+azrp_left,n*sizeof(*dst));
+            memcpy(dst,((const uint16_t*)src)+azrp_left,n*sizeof(*dst));
             dst+=n;
+#endif
         }
     }
 }
@@ -186,9 +195,13 @@ static int repaint(void)
     }
     if(!dirty)return 0;
     if(tinyx_server_get_framebuffer(server,&fb)!=TINYX_OK||
-        fb.width!=CC_W||fb.height!=CC_H||fb.depth!=16||fb.bits_per_pixel!=16||
-        fb.red_mask!=0xf800||fb.green_mask!=0x07e0||fb.blue_mask!=0x001f||
-        fb.stride_bytes<CC_W*2)return -1;
+        fb.width!=CC_W||fb.height!=CC_H||
+        fb.depth!=TINYX_MEMORY_DISPLAY_DEPTH||
+        fb.bits_per_pixel!=TINYX_MEMORY_DISPLAY_BITS_PER_PIXEL||
+        fb.red_mask!=TINYX_MEMORY_DISPLAY_RED_MASK||
+        fb.green_mask!=TINYX_MEMORY_DISPLAY_GREEN_MASK||
+        fb.blue_mask!=TINYX_MEMORY_DISPLAY_BLUE_MASK||
+        fb.stride_bytes<CC_W*TINYX_MEMORY_DISPLAY_BYTES_PER_PIXEL)return -1;
     if(azrp_render_fragments(present))return -1;
     memset(azrp_damage,0,sizeof azrp_damage);frames++;
     if(want_dump)dump();
@@ -348,8 +361,13 @@ int main(int argc,char **argv)
     stage="TinyX config";
     tinyx_screen_config screen;tinyx_screen_config_init(&screen);
     screen.framebuffer.width=CC_W;screen.framebuffer.height=CC_H;
-    static const tinyx_visual_config rgb565={TINYX_VISUAL_TRUE_COLOR,6,64,0xf800,0x07e0,0x001f};
-    static const tinyx_depth_config depths[]={{1,1,NULL,0},{16,16,&rgb565,1}};
+#ifdef TINYX_DP5_RGB332
+    static const tinyx_visual_config native={TINYX_VISUAL_TRUE_COLOR,3,8,0xe0,0x1c,0x03};
+#else
+    static const tinyx_visual_config native={TINYX_VISUAL_TRUE_COLOR,6,64,0xf800,0x07e0,0x001f};
+#endif
+    static const tinyx_depth_config depths[]={{1,1,NULL,0},
+        {TINYX_MEMORY_DISPLAY_DEPTH,TINYX_MEMORY_DISPLAY_BITS_PER_PIXEL,&native,1}};
     screen.depths=depths;screen.depth_count=2;screen.root_depth_index=1;
     screen.root_visual_index=0;
     tinyx_config config;tinyx_config_init(&config);config.initial_screen=&screen;
@@ -358,10 +376,12 @@ int main(int argc,char **argv)
     stage="TinyX create";
     fprintf(stderr,"X11 SERVER CREATE\n");
     if(tinyx_server_create(&config,&server,&error)!=TINYX_OK){fprintf(stderr,"TinyX: %s\n",error.message);goto fail;}
-    stage="RGB565 framebuffer";
+    stage="native framebuffer";
     if(tinyx_server_get_framebuffer(server,&fb)!=TINYX_OK ||
-       fb.depth!=16 || fb.bits_per_pixel!=16 || fb.stride_bytes!=CC_W*2)goto fail;
-    fprintf(stderr,"TinyX RGB565 framebuffer %zu bytes\n",fb.size);
+       fb.depth!=TINYX_MEMORY_DISPLAY_DEPTH ||
+       fb.bits_per_pixel!=TINYX_MEMORY_DISPLAY_BITS_PER_PIXEL ||
+       fb.stride_bytes!=CC_W*TINYX_MEMORY_DISPLAY_BYTES_PER_PIXEL)goto fail;
+    fprintf(stderr,"TinyX depth %u framebuffer %zu bytes\n",(unsigned)fb.depth,fb.size);
     stage="Azur setup";
     if(!azrp_cmdq_setup(128,8192))goto fail;
     shader=azrp_register_shader(shade,NULL);if(shader<0)goto fail;

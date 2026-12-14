@@ -55,6 +55,8 @@ try:
         p=subprocess.run([str(out/"xprobe")],env=env,capture_output=True,text=True,timeout=5)
         return p.stdout if p.returncode==0 else None
     proof=wait_for(probe)
+    expected_root = "RGB332" if os.environ.get("CCOMP_X11_RGB332") == "1" else "RGB565"
+    assert f"X11 {expected_root} ROOT PASS" in proof, proof
     (out/"geometry.txt").write_text(proof)
     time.sleep(1)
     memory={name:mem(p.pid) for name,p in (("wm",wm),("st",terminal),("st-vi",editor),("server",server))}

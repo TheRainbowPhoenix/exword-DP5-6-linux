@@ -11,11 +11,15 @@ int main(void)
     if(!d)return 1;
     int s=DefaultScreen(d),sw=DisplayWidth(d,s),sh=DisplayHeight(d,s);
     Visual *v=DefaultVisual(d,s);
-    if(DefaultDepth(d,s)!=16 || v->red_mask!=0xf800 ||
-       v->green_mask!=0x07e0 || v->blue_mask!=0x001f) {
-        fprintf(stderr,"X11 root is not RGB565\n"); XCloseDisplay(d); return 7;
+    if(DefaultDepth(d,s)==16 && v->red_mask==0xf800 &&
+       v->green_mask==0x07e0 && v->blue_mask==0x001f)
+        puts("X11 RGB565 ROOT PASS");
+    else if(DefaultDepth(d,s)==8 && v->red_mask==0xe0 &&
+       v->green_mask==0x1c && v->blue_mask==0x03)
+        puts("X11 RGB332 ROOT PASS");
+    else {
+        fprintf(stderr,"X11 root has unsupported visual\n"); XCloseDisplay(d); return 7;
     }
-    puts("X11 RGB565 ROOT PASS");
     XFontStruct *fixed=XLoadQueryFont(d,"fixed");
     if(!fixed || fixed->min_byte1!=0 || fixed->max_byte1!=0 || fixed->max_char_or_byte2>255) {
         fputs("X11 fixed font is not bounded to Latin-1\n",stderr);

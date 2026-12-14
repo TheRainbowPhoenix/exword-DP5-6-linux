@@ -148,7 +148,10 @@ do_kernel() {
                 # C/Java and networking image on prototype/dp5-ccomp.
                 X11_OUT="${DP5_X11_PREBUILT:-$LX/x11-dp5}"
                 if [ -z "${DP5_X11_PREBUILT:-}" ]; then
-                    bash "$TOP/tools/build-ccomp-x11.sh" "$CROSS_COMPILE" "$X11_OUT"
+                    # The 4 MiB target trades root colour precision for 165 KiB.
+                    rgb332=0
+                    [ "$DP5_X11_RAM" != 4 ] || rgb332=1
+                    CCOMP_X11_RGB332="$rgb332" bash "$TOP/tools/build-ccomp-x11.sh" "$CROSS_COMPILE" "$X11_OUT"
                 fi
                 for app in ccomp-x11 ccapps; do
                     test -s "$X11_OUT/$app"

@@ -43,7 +43,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: TheRainbowPhoenix/tinyx-exword
-          ref: c908324d13e0331c8148cfeb9c3eb6e5eb6ec380
+          ref: 294bc96ea5e377962c0efd2646cb5aa291a49ad8
           path: build/x11-src/tinyx
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -60,6 +60,10 @@ jobs:
           persist-credentials: false
       - run: bash tools/build-ccomp-x11.sh --host-only build/x11-host
       - run: python3 tools/test_ccomp_x11_host.py build/x11-host
+      - name: Real X11 regression with 4 MiB RGB332 format
+        run: |
+          CCOMP_X11_RGB332=1 bash tools/build-ccomp-x11.sh --host-only build/x11-host332
+          CCOMP_X11_RGB332=1 python3 tools/test_ccomp_x11_host.py build/x11-host332
       - name: Retain emulator runtime libraries for local replay
         if: always()
         run: |
@@ -83,6 +87,12 @@ jobs:
             build/x11-host/catwm
             build/x11-host/st
             build/x11-host/xprobe
+            build/x11-host332/*.png
+            build/x11-host332/*.txt
+            build/x11-host332/*.json
+            build/x11-host332/*.log
+            build/x11-host332/ccomp-x11
+            build/x11-host332/ccapps
             build/qemu-runtime/
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
@@ -183,7 +193,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: TheRainbowPhoenix/tinyx-exword
-          ref: c908324d13e0331c8148cfeb9c3eb6e5eb6ec380
+          ref: 294bc96ea5e377962c0efd2646cb5aa291a49ad8
           path: build/x11-src/tinyx
           persist-credentials: false
       - uses: actions/checkout@v4

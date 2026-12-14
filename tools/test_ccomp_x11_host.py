@@ -13,7 +13,8 @@ children=[]
 def wait_for(check, seconds=25):
     deadline=time.monotonic()+seconds
     while time.monotonic()<deadline:
-        if server.poll() is not None: raise RuntimeError("TinyX exited")
+        if server.poll() is not None:
+            raise RuntimeError(f"TinyX exited ({server.returncode}): "+(out/"host-session.log").read_text()[-4000:])
         result=check()
         if result:return result
         time.sleep(.15)

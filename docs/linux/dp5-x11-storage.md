@@ -81,8 +81,8 @@ The default fixed X11 font now contains the existing Latin-1 subset only,
 reducing its 65536-slot encoding table to 256 slots, with the original
 6x13 glyphs and cursor retained. Full Unicode fixed-font coverage is
 intentionally unavailable in this low-memory profile. The host geometry
-probe checks the root format and fixed font bounds. Core XID masks and the supported client slot count are
-unchanged; initial per-client resource hash tables are smaller. Kernel features not required
+probe checks the root format and fixed font bounds. Core XID masks, client slot count and resource hash sizes remain upstream
+compatible; the embedding still limits simultaneously connected peers. Kernel features not required
 for this workload (SysV IPC, swap, GPT, block schedulers) are disabled.
 CI requests a 16 KiB coherent pool rather than 128 KiB; the boot log is
 needed to verify the effective allocation.

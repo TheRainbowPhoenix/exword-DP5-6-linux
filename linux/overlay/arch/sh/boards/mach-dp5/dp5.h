@@ -13,8 +13,9 @@
 
 /* OS frame buffer: 528x320, 16 bit per pixel (RGB565 as the SDK's create_rgb16). */
 #if defined(CONFIG_SH_DP5_STORAGE)
-/* Reserve console VRAM and fragment DMA inside either 6 or 8 MiB.
- * The upper two MiB are not used at all in the six-MiB stress build. */
+/* Keep the established console physical address for QMP and the loader.
+ * Only one page of character cells and the fragment DMA buffer are reserved;
+ * the remaining former framebuffer pages are available to Linux. */
 #define DP5_VRAM_PHYS           (CONFIG_MEMORY_START + CONFIG_MEMORY_SIZE - 0x60000UL)
 #define DP5_VRAM_P2             (DP5_VRAM_PHYS | 0xa0000000UL)
 #elif defined(CONFIG_SH_DP5_CCOMP)
@@ -29,7 +30,15 @@
 #define DP5_LCD_W		528
 #define DP5_LCD_H		320
 #define DP5_VRAM_BYTES		(DP5_LCD_W * DP5_LCD_H * 2)	/* 0x52800 */
+#ifdef CONFIG_SH_DP5_STORAGE
+#define DP5_TEXT_HEADER "DP5TEXT1"
+#define DP5_TEXT_HEADER_BYTES 8
+#define DP5_TEXT_BYTES (DP5_TEXT_HEADER_BYTES + (DP5_LCD_W / 8) * (DP5_LCD_H / 8))
+#define DP5_VRAM_RESERVE ALIGN(DP5_TEXT_BYTES, PAGE_SIZE)
+void dp5_console_raster_row(unsigned int row);
+#else
 #define DP5_VRAM_RESERVE	ALIGN(DP5_VRAM_BYTES, PAGE_SIZE)
+#endif
 #ifdef CONFIG_SH_DP5_CCOMP
 #include "ccomp_abi.h"
 #ifdef CONFIG_SH_DP5_STORAGE

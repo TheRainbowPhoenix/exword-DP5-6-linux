@@ -41,6 +41,54 @@ static bool polling;
 static bool wrapped;	/* the ring has gone round at least once */
 #endif
 
+#ifdef CONFIG_SH_DP5_STORAGE
+/* One byte per visible cell, plus a versioned QMP signature.  The shared
+ * DMA fragment is used only while the LCD lock excludes graphics. */
+static volatile u8 *cells(void)
+{
+	return (volatile u8 *)(DP5_VRAM_P2 + DP5_TEXT_HEADER_BYTES);
+}
+static void clear_row(unsigned int row)
+{
+	unsigned int x;
+	for (x = 0; x < COLS; x++)
+		cells()[row * COLS + x] = ' ';
+}
+static void draw_char(unsigned int col, unsigned int row, unsigned char ch)
+{
+	cells()[row * COLS + col] = (ch >= 0x20 && ch <= 0x7e) ? ch : '?';
+}
+static void scroll_up(void)
+{
+	unsigned int i;
+	for (i = 0; i < (ROWS - 1) * COLS; i++)
+		cells()[i] = cells()[i + COLS];
+	clear_row(ROWS - 1);
+}
+void dp5_console_raster_row(unsigned int row)
+{
+	volatile u16 *dst = (volatile u16 *)DP5_CCOMP_DMA_P2;
+	unsigned int col, y, x;
+	for (col = 0; col < COLS; col++) {
+		unsigned char ch = cells()[row * COLS + col];
+		const unsigned char *glyph = dp5_font8x8[
+			(ch >= 0x20 && ch <= 0x7e) ? ch - 0x20 : '?' - 0x20];
+		for (y = 0; y < 8; y++)
+			for (x = 0; x < 8; x++)
+				dst[y * DP5_LCD_W + col * 8 + x] =
+					(glyph[y] & (0x80 >> x)) ? FG : BG;
+	}
+}
+static void newline(void)
+{
+	cur_x = 0;
+	if (cur_y + 1 < ROWS)
+		cur_y++;
+	else
+		scroll_up();
+}
+static unsigned int top_line(void) { return 0; }
+#else
 static volatile u16 *vram(void)
 {
 	return (volatile u16 *)DP5_VRAM_P2;
@@ -112,6 +160,7 @@ static unsigned int top_line(void)
 }
 #endif
 
+#endif /* CONFIG_SH_DP5_STORAGE */
 static void refresh(void)
 {
 	dp5_lcd_refresh(top_line());
@@ -170,7 +219,19 @@ static void clear_screen(void)
 
 void __init dp5_early_console_init(void)
 {
+#ifdef CONFIG_SH_DP5_STORAGE
+	unsigned int i;
+	volatile u8 *header = (volatile u8 *)DP5_VRAM_P2;
+	BUILD_BUG_ON(DP5_TEXT_BYTES > PAGE_SIZE);
+	BUILD_BUG_ON(CC_FRAG < 8);
+	for (i = 0; i < DP5_TEXT_HEADER_BYTES; i++)
+		header[i] = 0;
+#endif
 	clear_screen();
+#ifdef CONFIG_SH_DP5_STORAGE
+	for (i = 0; i < DP5_TEXT_HEADER_BYTES; i++)
+		header[i] = DP5_TEXT_HEADER[i];
+#endif
 	register_console(&dp5_boot_console);
 }
 

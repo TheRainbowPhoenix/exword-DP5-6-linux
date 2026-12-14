@@ -16,6 +16,11 @@ static void __init dp5_setup(char **cmdline_p)
 {
 	dp5_early_console_init();
 	pr_info("CASIO EX-word DATAPLUS 5 board support (boot protocol as DP10 v1)\n");
+#ifdef CONFIG_SH_DP5_STORAGE
+	pr_info("dp5: compact console %lu KiB, shared LCD DMA %lu KiB\n",
+		(unsigned long)DP5_VRAM_RESERVE / 1024,
+		(unsigned long)DP5_CCOMP_DMA_RESERVE / 1024);
+#endif
 }
 
 static void __init dp5_mem_reserve(void)

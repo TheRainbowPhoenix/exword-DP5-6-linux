@@ -99,10 +99,12 @@ static bool dma_pixels(unsigned long phys, unsigned int pixels)
 		__raw_writel(0, (void __iomem *)DP5_DMAC0_CHCR3);
 	return n != 0;
 }
+#ifndef CONFIG_SH_DP5_STORAGE
 static void dma_lines(unsigned int first, unsigned int lines)
 {
 	dma_pixels(DP5_VRAM_PHYS + first * DP5_LCD_W * 2, DP5_LCD_W * lines);
 }
+#endif
 #if defined(CONFIG_SH_DP5_CCOMP)
 int dp5_lcd_claim(void)
 {
@@ -156,14 +158,29 @@ void dp5_lcd_refresh(unsigned int top)
 		raw_spin_unlock_irqrestore(&dp5_lcd_lock, flags);
 		return;
 	}
+#ifndef CONFIG_SH_DP5_STORAGE
 	panel_window(0, 0, DP5_LCD_W, DP5_LCD_H);
 #endif
+#endif
+#ifdef CONFIG_SH_DP5_STORAGE
+	/* Use precisely the same aligned fragment DMA operation as ccomp.
+	 * Explicit windows avoid relying on continuation of the LCD write
+	 * pointer across separate DMA transfers. */
+	for (top = 0; top < DP5_LCD_H; top += 8) {
+		dp5_console_raster_row(top / 8);
+		panel_window(0, top, DP5_LCD_W, 8);
+		panel_cmd(0x2c);
+		if (!dma_pixels(DP5_CCOMP_DMA_PHYS, DP5_LCD_W * 8))
+			break;
+	}
+#else
 	if (top >= DP5_LCD_H)
 		top = 0;
 	panel_cmd(0x2c);
 	dma_lines(top, DP5_LCD_H - top);
 	if (top)
 		dma_lines(0, top);
+#endif
 	if (bypass)
 		local_irq_restore(flags);
 	else

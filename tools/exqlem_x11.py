@@ -3,6 +3,19 @@
 import json,time,re
 from PIL import ImageChops
 
+def wait_damage(qmp, out, name, before, minimum_y=0, timeout=30):
+    """Wait for actual LCD damage, without resending a toggle/key."""
+    deadline = time.monotonic() + timeout
+    damage = None
+    while time.monotonic() < deadline:
+        after = qmp.shot(out, name)
+        damage = ImageChops.difference(before, after).getbbox()
+        if damage and damage[1] >= minimum_y:
+            return after, damage
+        time.sleep(.5)
+    raise RuntimeError(f"{name}: no expected LCD damage (last={damage})")
+
+
 def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8):
     for k in "startx":qmp.press(k,.22)
     qmp.press("ret",.3)
@@ -39,31 +52,31 @@ def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8):
     time.sleep(.5)
     idle=qmp.shot(out,"x11-idle")
     assert ImageChops.difference(base,idle).getbbox() is None
-    for k in "icc":qmp.press(k,.3)
-    time.sleep(1)
-    before=qmp.shot(out,"x11-before-keyboard")
-    qmp.press("f12",.5)
-    keyboard=qmp.shot(out,"x11-keyboard")
-    damage=ImageChops.difference(before,keyboard).getbbox()
-    assert damage and damage[1]>=216,damage
-    qmp.press("right",.5)
-    moved=qmp.shot(out,"x11-selection")
-    move=ImageChops.difference(keyboard,moved).getbbox()
-    assert move and move[1]>=280,move
-    qmp.press("left",.3);qmp.press("ret",.5)
-    qmp.press("f12",.5)
-    for k in "proof":qmp.press(k,.3)
+    # On a 50 MHz guest, file-backed instruction faults can delay input.
+    # Require the actual editor repaint before testing the overlay; a
+    # keyboard toggle is sent once and must visibly change the panel.
+    key_gap = .8 if ram_mib == 6 else .3
+    key_hold = .6 if ram_mib == 6 else .25
+    for k in "icc":qmp.press(k,key_gap,hold=key_hold)
+    before,_=wait_damage(qmp,out,"x11-before-keyboard",base)
+    qmp.press("f12",.5,hold=key_hold)
+    keyboard,damage=wait_damage(qmp,out,"x11-keyboard",before,216)
+    qmp.press("right",.5,hold=key_hold)
+    moved,move=wait_damage(qmp,out,"x11-selection",keyboard,280)
+    qmp.press("left",key_gap,hold=key_hold);qmp.press("ret",key_gap,hold=key_hold)
+    qmp.press("f12",key_gap,hold=key_hold)
+    for k in "proof":qmp.press(k,key_gap,hold=key_hold)
     qmp.shot(out,"x11-vi-insert")
-    qmp.press("f12",.4)
-    qmp.press("left",.3);qmp.press("left",.3);qmp.press("ret",.4) # ESC
-    qmp.press("f12",.5)
+    qmp.press("f12",key_gap,hold=key_hold)
+    qmp.press("left",key_gap,hold=key_hold);qmp.press("left",key_gap,hold=key_hold);qmp.press("ret",key_gap,hold=key_hold) # ESC
+    qmp.press("f12",key_gap,hold=key_hold)
     qmp.key("shift",True)
     try:
-        qmp.press("z",.3);qmp.press("z",.5)
+        qmp.press("z",key_gap,hold=key_hold);qmp.press("z",key_gap,hold=key_hold)
     finally:qmp.key("shift",False)
-    time.sleep(2)
+    time.sleep(3)
     qmp.shot(out,"x11-vi-saved")
-    qmp.press("f12",.4);qmp.press("right",.4);qmp.press("ret",.4)
+    qmp.press("f12",key_gap,hold=key_hold);qmp.press("right",key_gap,hold=key_hold);qmp.press("ret",key_gap,hold=key_hold)
     def complete(text):
         return all(s in text for s in ("CCOMP X11 EXIT OK","CCOMP X11 CATWM GEOMETRY PASS",
                                         "X11 VI FILE PASS","CCOMP X11 SESSION PASS"))

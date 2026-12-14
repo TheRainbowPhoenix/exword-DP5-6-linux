@@ -119,3 +119,19 @@ preflight commands accidentally contained a single literal dollar sign
 instead of the shell PID expansion. Corrected both scripts; host tests now
 execute the actual shipped checks and check a real child's exit status.
 No RAM or storage configuration changes are required for this fix.
+
+## Compact console and 6 MiB interaction
+
+CI 49299780427: 8 MiB passed real CATWM/st/vi file save and console restore;
+6 MiB reached desktop and reported 232 KiB MemAvailable but the keyboard
+screenshot was unchanged. The stopped CPU was servicing SD PIO; this is
+consistent with paging delay, not definitive proof of a missed key.
+The storage kernel now reserves one 4 KiB text cell page instead of 332 KiB
+of RGB565 console pixels (328 KiB recovered on 4 KiB pages). The physical
+console address stays unchanged; the existing 8-line DMA buffer is shared
+under the LCD ownership lock. Non-storage kernels retain the old console.
+QMP reads the versioned DP5TEXT1 character buffer and still independently
+checks the actual LCD screenshots. The 6 MiB test holds keys longer and
+waits for visible damage without retrying toggle keys or relaxing file proof.
+Hardware timings, actual reclaimed memory and full 6 MiB session remain to
+be measured in the new CI run. No additional frame buffer or swap is used.

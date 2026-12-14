@@ -5,6 +5,7 @@ from pathlib import Path
 from exqlem_package import install, KEY1, KEY2
 from exqlem_boot import (decode_vram, font_map, WIDTH, HEIGHT, MARKER,
                          MACHINE, userspace_ready, shell_command_completed,
+                         TEXT_HEADER, TEXT_BYTES, decode_text_cells,
                          COMPILER_MARKER, HELLO_OUTPUT, C_EXAMPLES, compiler_completed,
                          JAVA_MARKER, JAVA_OUTPUT, java_completed)
 
@@ -76,6 +77,20 @@ class TestInstalledLayout(unittest.TestCase):
         self.assertFalse(shell_command_completed("# echo exqlem\n#"))
         self.assertFalse(shell_command_completed("exqlem\n#"))
         self.assertTrue(shell_command_completed("# echo exqlem\nexqlem\n#"))
+
+    def test_compact_console_cells(self):
+        cols = WIDTH // 8
+        rows = HEIGHT // 8
+        cells = bytearray(b" " * (cols * rows))
+        cells[:len(MARKER)] = MARKER.encode()
+        cells[cols:cols+len(MACHINE)] = MACHINE.encode()
+        cells[cols*2:cols*2+2] = b"# "
+        raw = TEXT_HEADER + cells
+        self.assertEqual(len(raw), TEXT_BYTES)
+        self.assertTrue(userspace_ready(decode_text_cells(raw)))
+        self.assertEqual(decode_text_cells(bytes(TEXT_BYTES)), "")
+        with self.assertRaises(ValueError):
+            decode_text_cells(raw[:-1])
 
     def test_truncated_vram_rejected(self):
         with self.assertRaises(ValueError):

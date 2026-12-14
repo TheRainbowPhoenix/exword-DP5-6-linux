@@ -126,6 +126,23 @@ def decode_vram(raw, glyphs):
     return "\n".join(lines)
 
 
+TEXT_HEADER = b"DP5TEXT1"
+TEXT_BYTES = len(TEXT_HEADER) + (WIDTH // 8) * (HEIGHT // 8)
+
+
+def decode_text_cells(raw):
+    """Read the real guest console's versioned ASCII cell buffer."""
+    if len(raw) != TEXT_BYTES:
+        raise ValueError("truncated console cell dump")
+    if not raw.startswith(TEXT_HEADER):
+        return ""  # Linux has not initialised the compact console yet.
+    cells = raw[len(TEXT_HEADER):]
+    cols = WIDTH // 8
+    return "\n".join(
+        "".join(chr(c) if 32 <= c <= 126 else "?" for c in cells[i:i+cols]).rstrip()
+        for i in range(0, len(cells), cols))
+
+
 class QMP:
     def __init__(self, path, proc):
         deadline = time.monotonic() + 30
@@ -143,6 +160,7 @@ class QMP:
                 time.sleep(.2)
         self.sock.settimeout(30)
         self.vram = VRAM
+        self.compact_console = False
         self.stream = self.sock.makefile("rw")
         self.stream.readline()
         self.command("qmp_capabilities")
@@ -167,9 +185,9 @@ class QMP:
         self.command("input-send-event", events=[{"type": "key", "data": {
             "down": down, "key": {"type": "qcode", "data": key}}}])
 
-    def press(self, key, gap=2):
+    def press(self, key, gap=2, hold=.25):
         self.key(key, True)
-        time.sleep(.25)
+        time.sleep(hold)
         self.key(key, False)
         time.sleep(gap)
 
@@ -183,10 +201,12 @@ class QMP:
         return im
 
     def console(self, out, glyphs):
-        raw = out / "vram.bin"
-        raw.unlink(missing_ok=True)
-        self.hmp(f'pmemsave 0x{self.vram:x} 0x{WIDTH*HEIGHT*2:x} "{raw}"')
-        text = decode_vram(raw.read_bytes(), glyphs)
+        if self.compact_console:
+            raw = self.read_phys(out, self.vram, TEXT_BYTES, "console-cells.bin")
+            text = decode_text_cells(raw)
+        else:
+            raw = self.read_phys(out, self.vram, WIDTH*HEIGHT*2, "vram.bin")
+            text = decode_vram(raw, glyphs)
         (out / "console.txt").write_text(text)
         return text
 
@@ -396,6 +416,7 @@ def boot(args):
                 qmp = QMP(work / "qmp.sock", proc)
                 if fixture or sd_image:
                     qmp.vram = 0x0c000000 + args.ram_mib * 1024 * 1024 - 0x60000
+                    qmp.compact_console = True
                 elif args.usbip or args.x11:
                     qmp.vram = 0x0cf00000
                 enter_library(qmp, out)

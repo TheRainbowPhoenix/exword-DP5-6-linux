@@ -3,8 +3,8 @@
 # dp5.apps=/dev/dp5fugue (raw NOR adapter) or a native SD partition.
 set -eu
 ready() {
-    [ -f /apps/DP5X11/CCSERVER.BIN ] && [ -x /apps/DP5X11/CCSERVER.BIN ] &&
-    [ -f /apps/DP5X11/CCAPPS.BIN ] && [ -x /apps/DP5X11/CCAPPS.BIN ]
+    [ -f /apps/dp5x11/ccserver.bin ] && [ -x /apps/dp5x11/ccserver.bin ] &&
+    [ -f /apps/dp5x11/ccapps.bin ] && [ -x /apps/dp5x11/ccapps.bin ]
 }
 if ready; then exit 0; fi
 device=
@@ -22,9 +22,9 @@ while read -r dev target rest; do
         exit 1
     fi
 done < /proc/mounts
-mount -t vfat -o ro,exec,uid=0,gid=0,fmask=0022,dmask=0022 "$device" /apps
+mount -t vfat -o ro,exec,uid=0,gid=0,fmask=0022,dmask=0022,shortname=lower "$device" /apps
 if ! ready; then
-    echo "X11 package missing: /apps/DP5X11/{CCSERVER,CCAPPS}.BIN"
+    echo "X11 package missing: /apps/dp5x11/{ccserver,ccapps}.bin"
     exit 1
 fi
 echo "DP5 X11 STORAGE READY"

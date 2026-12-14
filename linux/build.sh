@@ -34,14 +34,18 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin   # Win
 what=${1:-all}
 # All X11 builds use the physical memory budget, never 14 MiB.
 if [ "${DP5_X11:-0}" = 1 ]; then
-    [ "${DP5_X11_RAM:-8}" = 8 ] && [ "${DP5_X11_STORAGE:-1}" = 1 ] || { echo 'X11 requires eight MiB and storage-backed applications' >&2; exit 2; }
+    [ "${DP5_X11_STORAGE:-1}" = 1 ] || { echo 'X11 requires file-backed applications' >&2; exit 2; }
     DP5_X11_STORAGE=1
-    DP5_X11_RAM=8
+    DP5_X11_RAM=${DP5_X11_RAM:-8}
+    case "$DP5_X11_RAM" in
+        6) x11_ram=0x00600000 ;;
+        8) x11_ram=0x00800000 ;;
+        *) echo 'DP5_X11_RAM must be 6 or 8 (physical maximum)' >&2; exit 2 ;;
+    esac
 fi
 # External X11 is opt-in; its default memory budget is eight MiB.
 if [ "${DP5_X11_STORAGE:-0}" = 1 ]; then
     [ "$BOARD" = dp5 ] && [ "${DP5_X11:-0}" = 1 ] || { echo "DP5_X11_STORAGE requires BOARD=dp5 DP5_X11=1" >&2; exit 2; }
-    [ "${DP5_X11_RAM:-8}" = 8 ] || { echo "Storage profile requires DP5_X11_RAM=8" >&2; exit 2; }
     [ -z "${DP5_INITRAMFS:-}" ] || { echo "Storage profile requires generated initramfs" >&2; exit 2; }
 fi
 
@@ -168,9 +172,9 @@ do_kernel() {
 dir /apps 0755 0 0
 file /init $OUT/storage-init 0755 0 0
 file /init-stage2 $HERE/rootfs-dp5/init 0755 0 0
-slink /bin/busybox /apps/DP5X11/BUSYBOX.BIN 0777 0 0
-slink /bin/ccomp-x11 /apps/DP5X11/CCSERVER.BIN 0777 0 0
-slink /bin/ccapps /apps/DP5X11/CCAPPS.BIN 0777 0 0
+slink /bin/busybox /apps/dp5x11/busybox.bin 0777 0 0
+slink /bin/ccomp-x11 /apps/dp5x11/ccserver.bin 0777 0 0
+slink /bin/ccapps /apps/dp5x11/ccapps.bin 0777 0 0
 file /bin/x11-mount $HERE/rootfs-dp5/x11-mount 0755 0 0
 EOF
                 cat >> "$INITRAMFS_SRC" <<EOF
@@ -254,7 +258,7 @@ EOF
     if [ "$BOARD" = dp5 ] && [ "${DP5_X11:-0}" = 1 ]; then
         "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT/kbuild" "$OUT/kbuild/.config" "$HERE/configs/dp5-x11.fragment" > /dev/null
         "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT/kbuild" "$OUT/kbuild/.config" "$HERE/configs/dp5-x11-storage.fragment" > /dev/null
-        "$KSRC/scripts/config" --file "$OUT/kbuild/.config" --set-val MEMORY_SIZE 0x00800000
+        "$KSRC/scripts/config" --file "$OUT/kbuild/.config" --set-val MEMORY_SIZE "$x11_ram"
     fi
     echo "CONFIG_INITRAMFS_SOURCE=\"$INITRAMFS_SRC\"" >> "$OUT/kbuild/.config"
     if [ "$BOARD" = dp5 ] && [ "${DP5_EXQLEM:-0}" = 1 ]; then
@@ -275,7 +279,7 @@ EOF
         for option in SH_DP5_STORAGE SH_DP5_CCOMP BLOCK VFAT_FS UNIX UNIX98_PTYS; do
             grep -Fx "CONFIG_$option=y" "$OUT/kbuild/.config"
         done
-        grep -Fx CONFIG_MEMORY_SIZE=0x00800000 "$OUT/kbuild/.config"
+        grep -Fx "CONFIG_MEMORY_SIZE=$x11_ram" "$OUT/kbuild/.config"
         ! grep -Eq "^file /bin/(busybox|ccapps|ccomp-x11) " "$INITRAMFS_SRC" || exit 1
     fi
     make O="$OUT/kbuild" -j"$(nproc)" vmlinux

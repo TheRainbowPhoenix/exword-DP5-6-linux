@@ -13,9 +13,10 @@
 
 /* OS frame buffer: 528x320, 16 bit per pixel (RGB565 as the SDK's create_rgb16). */
 #if defined(CONFIG_SH_DP5_STORAGE)
-/* Both buffers are accounted for in the eight-MiB physical budget. */
-#define DP5_VRAM_PHYS           0x0c7a0000UL
-#define DP5_VRAM_P2             0xac7a0000UL
+/* Reserve console VRAM and fragment DMA inside either 6 or 8 MiB.
+ * The upper two MiB are not used at all in the six-MiB stress build. */
+#define DP5_VRAM_PHYS           (CONFIG_MEMORY_START + CONFIG_MEMORY_SIZE - 0x60000UL)
+#define DP5_VRAM_P2             (DP5_VRAM_PHYS | 0xa0000000UL)
 #elif defined(CONFIG_SH_DP5_CCOMP)
 /* Networking enlarges the kernel. Keep VRAM out of Linux's lower 8 MiB
  * and away from the compressed image/stub at 0x0c800000..0x0c9fffff. */
@@ -33,7 +34,7 @@
 #include "ccomp_abi.h"
 #ifdef CONFIG_SH_DP5_STORAGE
 #define DP5_CCOMP_DMA_PHYS (DP5_VRAM_PHYS + DP5_VRAM_RESERVE)
-#define DP5_CCOMP_DMA_LIMIT 0x0c800000UL
+#define DP5_CCOMP_DMA_LIMIT (CONFIG_MEMORY_START + CONFIG_MEMORY_SIZE)
 #else
 #define DP5_CCOMP_DMA_PHYS 0x0cf60000UL
 #define DP5_CCOMP_DMA_LIMIT 0x0d000000UL

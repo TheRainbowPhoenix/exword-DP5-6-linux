@@ -119,7 +119,12 @@ jobs:
             build/handoff/
           if-no-files-found: error
   boot:
+    name: Linux X11 (${{ matrix.ram }} MiB)
     needs: loader
+    strategy:
+      fail-fast: false
+      matrix:
+        ram: [8, 6]
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -187,44 +192,50 @@ jobs:
           ref: 223909e008bae6fce33cc1ad72e8480fc36805ca
           path: build/x11-src/st
           persist-credentials: false
-      - name: Build storage-backed X11 with eight MiB guest RAM
+      - name: Build storage-backed X11 with ${{ matrix.ram }} MiB guest RAM
         run: |
           set -euo pipefail
           out="$PWD/build/linux/out-dp5-storage"
-          # 2880 KiB FAT / 4 KiB = 720 logical clusters, 24 Fugue sectors.
-          DP5_EXQLEM=1 DP5_X11=1 DP5_X11_STORAGE=1 DP5_X11_RAM=8 BOARD=dp5 \
+          ram=${{ matrix.ram }}
+          DP5_EXQLEM=1 DP5_X11=1 DP5_X11_STORAGE=1 DP5_X11_RAM="$ram" BOARD=dp5 \
             OUT="$out" \
-            DP5_CMDLINE="console=ttyDP0 rdinit=/init exqlem.test=1 dp5.x11=1 dp5.sd=1 dp5.apps=/dev/dp5sd1" \
+            DP5_CMDLINE="console=ttyDP0 rdinit=/init exqlem.test=1 dp5.x11=1 dp5.sd=1 dp5.sdprobe=1 dp5.apps=/dev/dp5sd1 coherent_pool=16K" \
             bash linux/build.sh kernel
-          grep -Fx CONFIG_MEMORY_SIZE=0x00800000 "$out/kbuild/.config"
+          grep -Fx "CONFIG_MEMORY_SIZE=$(printf '0x%08x' "$((ram*1024*1024))")" "$out/kbuild/.config"
           grep -Fx CONFIG_SH_DP5_STORAGE=y "$out/kbuild/.config"
           ! grep -Fx CONFIG_INET=y "$out/kbuild/.config"
           ! grep -Eq '^file /bin/(busybox|ccapps|ccomp-x11) ' "$out/dp5-initramfs.list"
           cross=build/linux/out-br/host/bin/sh4aeb-buildroot-linux-musl-
           "${cross}nm" -n "$out/kbuild/arch/sh/boot/compressed/vmlinux" > "$out/compressed.nm"
           python3 loader-dp5/scripts/check_layout.py --exqlem --zimage "$out/zImage" --nm "$out/compressed.nm"
-          python3 - "$out/kbuild/System.map" <<'PY'
+          python3 - "$out/kbuild/System.map" "$ram" <<'PY'
           from pathlib import Path
           import sys
           symbols = {p[2]: int(p[0], 16) for l in Path(sys.argv[1]).read_text().splitlines() if len(p := l.split()) == 3}
-          assert (symbols['_end'] & 0x1fffffff) <= 0x0c7a0000, 'Kernel overlaps in-budget VRAM'
+          assert (symbols['_end'] & 0x1fffffff) <= 0x0c000000+int(sys.argv[2])*1024*1024-0x60000, 'Kernel overlaps in-budget VRAM'
           PY
-          mkfs.fat -C -F 12 "$out/fat.img" 2880
+          # FAT16 and an explicit hidden-sector count match standard MBR cards.
+          mkfs.fat -C -F 16 -h 2048 "$out/fat.img" 16384
           mmd -i "$out/fat.img" ::DP5X11
           mcopy -i "$out/fat.img" "$out/storage/DP5X11/"* ::DP5X11/
           python3 tools/mk_dp5_sd_fixture.py "$out/fat.img" "$out/sd.img"
-          test "$(python3 tools/mk_dp5_fugue_fixture.py "$out/fat.img" "$out/fugue-fixture.bin")" = 24
+          mdir -i "$out/sd.img@@1048576" ::DP5X11
+          mkdir -p "$out/sd-check"
+          for f in BUSYBOX.BIN CCSERVER.BIN CCAPPS.BIN; do
+            mcopy -i "$out/sd.img@@1048576" "::DP5X11/$f" "$out/sd-check/$f"
+            cmp "$out/sd-check/$f" "$out/storage/DP5X11/$f"
+          done
           python3 loader-dp5/scripts/mkpkg_htm.py write build/package-storage/DP5LP
           python3 loader-dp5/scripts/mkpkg_htm.py check build/package-storage/DP5LP
           touch build/package-storage/DP5LP/fileinfo.cji
           cp build/exqlem-loader/dp5ld.d01 build/package-storage/DP5LP/
           cp "$out/zImage" build/package-storage/DP5LP/dp5kern.bin
           wc -c "$out/zImage" "$out/storage/DP5X11/"*.BIN
-      - name: Retain eight-MiB storage artifacts
+      - name: Retain ${{ matrix.ram }} MiB storage artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: DP5-X11-8MiB-storage-experimental
+          name: DP5-X11-${{ matrix.ram }}MiB-storage-experimental
           path: |
             build/linux/out-dp5-storage/zImage
             build/linux/out-dp5-storage/kbuild/.config
@@ -235,7 +246,6 @@ jobs:
             build/linux/x11-dp5/*.elf.txt
             build/linux/busybox-dp5/busybox.config
             build/linux/out-dp5-storage/storage/
-            build/linux/out-dp5-storage/fugue-fixture.bin
             build/linux/out-dp5-storage/sd.img
             build/package-storage/
           include-hidden-files: true
@@ -246,7 +256,7 @@ jobs:
           require-usb-tools: 'true'
       - name: Prepare cached DP5 emulator image
         uses: ./.github/actions/prepare-dp5-exqlem
-      - name: Boot native X11 from SDHI on eight MiB
+      - name: Boot native X11 from SDHI on ${{ matrix.ram }} MiB
         run: |
           set -euo pipefail
           rom=$(find artifacts/fixture -type f -name ROM32A.BIN -print -quit)
@@ -255,19 +265,19 @@ jobs:
             --image "$EXQLEM_RUNTIME_IMAGE" \
             --fixture "$(dirname "$(dirname "$rom")")" \
             --package build/package-storage/DP5LP --out build/exqlem-storage-evidence \
-            --sd-image build/linux/out-dp5-storage/sd.img --x11
-      - name: Retain eight-MiB boot evidence
+            --sd-image build/linux/out-dp5-storage/sd.img --ram-mib ${{ matrix.ram }} --x11
+      - name: Retain ${{ matrix.ram }} MiB boot evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: DP5-X11-8MiB-storage-boot-evidence
+          name: DP5-X11-${{ matrix.ram }}MiB-storage-boot-evidence
           path: build/exqlem-storage-evidence/
           if-no-files-found: warn
       - name: Upload boot evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: DP5-ExQlem-boot-evidence
+          name: DP5-ExQlem-${{ matrix.ram }}MiB-boot-evidence
           path: |
             build/exqlem-storage-evidence/
             artifacts/exqlem-image-digests.json

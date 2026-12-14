@@ -3,7 +3,7 @@
 import json,time,re
 from PIL import ImageChops
 
-def verify_x11(qmp,out,glyphs,wait_console):
+def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8):
     for k in "startx":qmp.press(k,.22)
     qmp.press("ret",.3)
     # XQueryTree and XGetInputFocus from a real client prove two tiles.
@@ -26,6 +26,8 @@ def verify_x11(qmp,out,glyphs,wait_console):
         qmp.shot(out,"x11-start-timeout")
         (out/"x11-start-timeout.txt").write_text(last or "")
         raise RuntimeError("X11 client geometry never became ready")
+    # Capture the memory report before interactive edits can change PSS.
+    startmem=wait_console(qmp,out,glyphs,lambda t: "DP5 X11 MEMORY END" in t, "x11-memory",60)
     time.sleep(3)
     base=qmp.shot(out,"x11-desktop")
     time.sleep(.5)
@@ -61,11 +63,15 @@ def verify_x11(qmp,out,glyphs,wait_console):
                                         "X11 VI FILE PASS","CCOMP X11 SESSION PASS"))
     text=wait_console(qmp,out,glyphs,complete,"x11-console-restored",45)
     mem={}
-    for role,rss,hwm,pss in re.findall(r"MEM ([\w-]+) (\d+) (\d+) (\d+)",text):
+    for role,rss,hwm,pss in re.findall(r"MEM ([\w-]+) (\d+) (\d+) (\d+)",startmem+"\n"+text):
         mem[role]={"rss_kib":int(rss),"hwm_kib":int(hwm),"pss_kib":int(pss)}
     clients=("wm","st-shell","st-vi","vi")
     budget=all(k in mem and mem[k]["pss_kib"]<=1024 for k in clients)
+    totals=dict((k,int(v)) for k,v in re.findall(r"(MemTotal|MemFree|MemAvailable|SwapTotal):\s+(\d+) kB",startmem+"\n"+text))
+    assert 0<totals.get("MemTotal",0)<=ram_mib*1024, totals
+    assert totals.get("SwapTotal")==0, totals
     (out/"x11-verified.json").write_text(json.dumps({
+        "ram_budget_mib":ram_mib,"system_memory_kib":totals,
         "server":"native TinyX","window_manager":"CATWM","terminal":"upstream pre-Xft st",
         "editor":"BusyBox vi","file":"cc proofDP5 vi demo",
         "keyboard_bounds":damage,"selection_bounds":move,"console_restored":True,

@@ -1,7 +1,12 @@
 #!/bin/sh
 export TERM=vt100
 printf 'DP5 vi demo\n' >/tmp/x11-vi.txt
-/bin/vi /tmp/x11-vi.txt
+# Record the real vi PID without relying on multicall executable comm.
+exec 3<&0
+/bin/vi /tmp/x11-vi.txt <&3 & vipid=$!
+exec 3<&-
+echo "$vipid" >/tmp/x11-vi.pid
+wait "$vipid"
 rc=$?
 if [ "$rc" = 0 ] && [ "$(cat /tmp/x11-vi.txt)" = "cc proofDP5 vi demo" ]; then
     echo "X11 VI FILE PASS" >/tmp/x11-vi-result

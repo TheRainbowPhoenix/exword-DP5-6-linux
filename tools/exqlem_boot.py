@@ -263,6 +263,7 @@ def wait_console(qmp, out, glyphs, predicate, name, timeout):
             print(f"{name} console:\n{text}", flush=True)
             last = text
         if name == "linux-userspace" and ("EXQLEM USERSPACE CHECK FAILED" in text or
+                                          "DP5 STORAGE INIT FAILED" in text or
                                           "[: not found" in text):
             qmp.shot(out, "linux-init-failed")
             (out / "linux-init-failed.txt").write_text(text)
@@ -357,7 +358,7 @@ def boot(args):
             import shutil
             card = work / "sd.img"
             shutil.copyfile(sd_image.resolve(),card)
-            cmd[2] += f",sd={card}"
+            cmd[2] += f",sd={card},sd-ro=on"
         fixture = getattr(args, "fugue_fixture", None)
         if fixture:
             # Only the disposable test image is loaded into emulator backing
@@ -386,7 +387,7 @@ def boot(args):
             try:
                 qmp = QMP(work / "qmp.sock", proc)
                 if fixture or sd_image:
-                    qmp.vram = 0x0c7a0000
+                    qmp.vram = 0x0c000000 + args.ram_mib * 1024 * 1024 - 0x60000
                 elif args.usbip or args.x11:
                     qmp.vram = 0x0cf00000
                 enter_library(qmp, out)
@@ -443,6 +444,7 @@ def boot(args):
                     "kernel_sha256": report["kernel_sha256"],
                     "machine": "sh4a_nofpueb",
                     "storage_transport": "SDHI PIO" if sd_image else "synthetic Fugue fixture" if fixture else "embedded initramfs",
+                    "ram_budget_mib": args.ram_mib if (sd_image or fixture) else None,
                     **({} if args.x11 else {
                         "native_compiler": "sh4cc + shlink",
                         "compiled_program_output": HELLO_OUTPUT,
@@ -466,7 +468,7 @@ def boot(args):
                     verify_ccomp(qmp, out, glyphs, wait_console)
                 if args.x11:
                     from exqlem_x11 import verify_x11
-                    verify_x11(qmp,out,glyphs,wait_console)
+                    verify_x11(qmp,out,glyphs,wait_console,ram_mib=args.ram_mib)
             finally:
                 if qmp is not None:
                     try:
@@ -505,6 +507,7 @@ def main():
     parser.add_argument("--ccomp", action="store_true")
     parser.add_argument("--x11", action="store_true",
                         help="test independent TinyX/CATWM graphical profile")
+    parser.add_argument("--ram-mib", type=int, choices=(6,8), default=8, help="match configured Linux RAM and VRAM address")
     parser.add_argument("--sd-image", type=Path, help="disposable native SDHI backing image; requires --x11")
     parser.add_argument("--fugue-fixture", type=Path,
                         help="emulator-only synthetic storage above the guest RAM; requires --x11")

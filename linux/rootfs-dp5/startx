@@ -8,7 +8,7 @@ if [ ! -e /dev/pts/ptmx ]; then
     mount -t devpts -o mode=620,ptmxmode=0666 devpts /dev/pts
 fi
 export DISPLAY=:0 XAUTHORITY=/dev/null HOME=/tmp PATH=/bin SHELL=/bin/sh TERM=vt100
-rm -f /tmp/ccomp-probe-ok /tmp/ccomp-probe.txt /tmp/x11-vi-result /tmp/x11-memory.txt /tmp/.X11-unix/X0
+rm -f /tmp/x11-vi.pid /tmp/ccomp-probe-ok /tmp/ccomp-probe.txt /tmp/x11-vi-result /tmp/x11-memory.txt /tmp/.X11-unix/X0
 echo "X11 START SERVER"
 head -n 5 /proc/meminfo
 server= wm= term= editor=
@@ -63,9 +63,21 @@ echo "X11 DESKTOP READY"
 pids="server:$server wm:$wm st-shell:$term st-vi:$editor"
 # Identify vi by executable invocation name, not server ELF basename.
 for p in /proc/[0-9]*/comm; do
+    # A symlink-executed BusyBox applet can be named busybox.bin by the
+    # kernel. Its argv[0] in /proc/PID/cmdline still identifies vi.
+    pid="${p#/proc/}"; pid="${pid%/comm}"
     read -r name < "$p" 2>/dev/null || continue
-    case "$name" in vi) pid="${p#/proc/}"; pids="$pids vi:${pid%/comm}";; esac
+    case "$name" in
+        vi) pids="$pids vi:$pid";;
+        busybox.bin|BUSYBOX.BIN|busybox)
+            # The vi wrapper records its child PID below.
+            :;;
+    esac
 done
+if [ -r /tmp/x11-vi.pid ]; then
+    read -r vipid < /tmp/x11-vi.pid
+    pids="$pids vi:$vipid"
+fi
 /bin/x11-memory $pids >/tmp/x11-memory.txt
 cat /tmp/x11-memory.txt
 rc=0

@@ -2,6 +2,8 @@
 /* Stage 1: a small static executable, not an embedded BusyBox archive. */
 #define _GNU_SOURCE
 #include <errno.h>
+#include <dirent.h>
+#include <stdint.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
@@ -16,11 +18,63 @@ static void fatal(const char *what)
     for (;;) pause();
 }
 
+/* Compact evidence from the actual mounted partition, not the host image.
+ * For FAT12/16, print the first root/subdirectory SFNs and sector checksums.
+ * FAT32 is still mountable but this diagnostic skips its cluster chain. */
+static unsigned le16(const unsigned char *p)
+{
+    return p[0] | (unsigned)p[1] << 8;
+}
+static unsigned hash_sector(const unsigned char *p)
+{
+    unsigned h = 2166136261u;
+    for (unsigned i=0;i<512;i++) h=(h^p[i])*16777619u;
+    return h;
+}
+static void raw_probe(const char *device)
+{
+    unsigned char b[512];
+    int fd=open(device,O_RDONLY);
+    unsigned root, data, cluster=0, spc, entries, fatsz;
+    if(fd<0) return;
+    if(pread(fd,b,512,0)!=512) goto done;
+    dprintf(1,"SD BPB hash=%08x sig=%02x%02x\n",hash_sector(b),b[510],b[511]);
+    spc=b[13]; entries=le16(b+17); fatsz=le16(b+22);
+    if(le16(b+11)!=512 || !entries || !spc || !fatsz) goto done;
+    root=le16(b+14)+b[16]*fatsz;
+    data=root+(entries*32+511)/512;
+    if(pread(fd,b,512,(off_t)root*512)!=512) goto done;
+    dprintf(1,"SD ROOT lba=%u hash=%08x name=%.11s\n",root,hash_sector(b),b);
+    for(unsigned i=0;i<512;i+=32)
+        if(!memcmp(b+i,"DP5X11     ",11)) {cluster=le16(b+i+26);break;}
+    if(cluster<2) goto done;
+    data+=(cluster-2)*spc;
+    if(pread(fd,b,512,(off_t)data*512)!=512) goto done;
+    dprintf(1,"SD APPS lba=%u hash=%08x\n",data,hash_sector(b));
+    for(unsigned i=0;i<512 && b[i];i+=32)
+        if(b[i]!=0xe5 && b[i+11]!=0x0f) dprintf(1,"SD SFN %.11s\n",b+i);
+done:
+    close(fd);
+}
+static void list_dir(const char *path)
+{
+    DIR *d=opendir(path);
+    struct dirent *e;
+    unsigned n=0;
+    if(!d) {
+        dprintf(2,"DIR %s: %s\n",path,strerror(errno));
+        return;
+    }
+    while(n++<16 && (e=readdir(d)))
+        dprintf(1,"DIR %s: %.32s\n",path,e->d_name);
+    closedir(d);
+}
+
 int main(void)
 {
     char cmd[1024], device[96] = "";
     char *arg, *save;
-    int fd;
+    int fd, probe=0;
     ssize_t n;
     struct stat st;
     if (mount("proc", "/proc", "proc", 0, NULL) && errno != EBUSY)
@@ -35,6 +89,7 @@ int main(void)
     cmd[n] = 0;
     for (arg = strtok_r(cmd, " \t\n", &save); arg;
          arg = strtok_r(NULL, " \t\n", &save)) {
+        if (!strcmp(arg,"dp5.sdprobe=1")) probe=1;
         if (!strncmp(arg, "dp5.apps=/dev/", 14)) {
             if (strlen(arg+9) >= sizeof(device)) { errno = EINVAL; fatal("device name"); }
             strcpy(device, arg+9);
@@ -43,10 +98,18 @@ int main(void)
     if (!device[0]) { errno = EINVAL; fatal("missing dp5.apps=/dev/..."); }
     if (stat(device, &st)) fatal(device);
     if (!S_ISBLK(st.st_mode)) { errno = ENOTBLK; fatal(device); }
+    dprintf(1,"DP5 STORAGE DEVICE %s\n",device);
+    if(probe) raw_probe(device);
     if (mount(device, "/apps", "vfat", MS_RDONLY | MS_NODEV | MS_NOSUID,
-              "uid=0,gid=0,fmask=0022,dmask=0022"))
+              "uid=0,gid=0,fmask=0022,dmask=0022,shortname=lower"))
         fatal("mount /apps");
-    if (access("/apps/DP5X11/BUSYBOX.BIN", X_OK)) fatal("BUSYBOX.BIN");
+    if(probe) {list_dir("/apps");list_dir("/apps/dp5x11");}
+    if (stat("/apps/dp5x11/busybox.bin",&st) || access("/apps/dp5x11/busybox.bin", X_OK)) {
+        int saved=errno;
+        if(!probe) {list_dir("/apps");list_dir("/apps/dp5x11");}
+        errno=saved;fatal("busybox.bin");
+    }
+    dprintf(1,"DP5 BUSYBOX bytes=%lu\n",(unsigned long)st.st_size);
     dprintf(1, "DP5 STORAGE INIT: file-backed BusyBox\n");
     /* Replace PID 1, dropping the bootstrap executable's working pages. */
     execl("/bin/sh", "sh", "/init-stage2", (char *)NULL);

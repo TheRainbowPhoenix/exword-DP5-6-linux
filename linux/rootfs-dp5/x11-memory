@@ -18,5 +18,7 @@ for arg in "$@"; do
     fi
     echo "MEM $role ${rss:-?} ${peak:-?} ${pss:-?}"
 done
-head -n 5 /proc/meminfo
+while read -r key value rest; do
+    case "$key" in MemTotal:|MemFree:|MemAvailable:|SwapTotal:) echo "$key $value kB";; esac
+done </proc/meminfo
 echo "DP5 X11 MEMORY END"

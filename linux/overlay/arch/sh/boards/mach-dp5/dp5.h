@@ -51,6 +51,12 @@
 #define DP5_LCD_RING		0
 
 void dp5_lcd_refresh(unsigned int top);
+#if defined(CONFIG_SH_DP5_EXQLEM) && defined(CONFIG_INET)
+bool dp5_lcd_owned(void);
+int dp5_lcd_claim(void);
+void dp5_lcd_release(void);
+int dp5_lcd_present(unsigned int x, unsigned int y, unsigned int w, unsigned int h);
+#endif
 void dp5_early_console_init(void);
 void dp5_console_rx(const char *buf, unsigned int n);	/* keys.c: type characters into the console tty */
 

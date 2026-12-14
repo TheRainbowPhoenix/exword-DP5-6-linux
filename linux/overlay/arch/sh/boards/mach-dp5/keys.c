@@ -152,6 +152,13 @@ static void dp5_keys_poll(struct timer_list *t)
 			if (!(edge & 1))
 				continue;
 			edge_seen = true;
+#if defined(CONFIG_SH_DP5_EXQLEM) && defined(CONFIG_INET)
+			/* AUDIO toggles the symbol keyboard only while ccomp owns LCD. */
+			if (k * 16 + b == KC(68) && dp5_lcd_owned()) {
+				out[0] = 0x1d;
+				n = 1;
+			} else
+#endif
 			n = key_chars(k * 16 + b, shift, symbol, out);
 			if (n == 3 && (out[2] == '5' || out[2] == '6'))
 				out[n++] = '~';

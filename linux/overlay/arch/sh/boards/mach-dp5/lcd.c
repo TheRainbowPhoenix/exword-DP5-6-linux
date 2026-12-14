@@ -33,6 +33,13 @@
 
 static DEFINE_RAW_SPINLOCK(dp5_lcd_lock);
 static unsigned long dma_wait = DMA_WAIT_MAX;
+#if defined(CONFIG_SH_DP5_EXQLEM) && defined(CONFIG_INET)
+#include "ccomp_abi.h"
+/* Emulator upper RAM, outside Linux's 8 MiB and console VRAM. */
+#define CCOMP_DMA_PHYS 0x0cf60000UL
+static bool graphics_owner;
+bool dp5_lcd_owned(void) { return READ_ONCE(graphics_owner); }
+#endif
 
 static inline void synco(void)
 {
@@ -60,14 +67,28 @@ static void panel_cmd(u16 cmd)
 	portr_set(DP5_PORTR_RS, true);
 }
 
-/* lines: whole frame-buffer lines (multiple of 8, so the unit count is exact) starting at line 'first' */
-static void dma_lines(unsigned int first, unsigned int lines)
+#if defined(CONFIG_SH_DP5_EXQLEM) && defined(CONFIG_INET)
+static void panel_window(unsigned int x, unsigned int y, unsigned int w, unsigned int h)
+{
+	unsigned int x2 = x + w - 1, y2;
+	y += 40; /* EX-word R61523 offset, unlike ClassPad */
+	y2 = y + h - 1;
+	panel_cmd(0x2a);
+	port_write((x >> 8) & 3); port_write(x & 255);
+	port_write((x2 >> 8) & 3); port_write(x2 & 255);
+	panel_cmd(0x2b);
+	port_write((y >> 8) & 3); port_write(y & 255);
+	port_write((y2 >> 8) & 3); port_write(y2 & 255);
+}
+#endif
+/* Packed RGB565 transfer; source is physical, count multiple of 16. */
+static bool dma_pixels(unsigned long phys, unsigned int pixels)
 {
 	unsigned long n = dma_wait;
 	u16 dmaor;
 
-	__raw_writel((DP5_LCD_W * lines) >> 4, (void __iomem *)DP5_DMAC0_TCR3);
-	__raw_writel(DP5_VRAM_PHYS + first * DP5_LCD_W * 2, (void __iomem *)DP5_DMAC0_SAR3);
+	__raw_writel(pixels >> 4, (void __iomem *)DP5_DMAC0_TCR3);
+	__raw_writel(phys, (void __iomem *)DP5_DMAC0_SAR3);
 	__raw_writel(DP5_LCD_PORT_PHYS, (void __iomem *)DP5_DMAC0_DAR3);
 	dmaor = __raw_readw((void __iomem *)DP5_DMAC0_DMAOR);
 	__raw_writew(dmaor & 0xfffe, (void __iomem *)DP5_DMAC0_DMAOR);
@@ -76,7 +97,51 @@ static void dma_lines(unsigned int first, unsigned int lines)
 	while (!(__raw_readl((void __iomem *)DP5_DMAC0_CHCR3) & 2) && n)
 		n--;
 	dma_wait = n ? DMA_WAIT_MAX : 16;
+	if (!n)
+		__raw_writel(0, (void __iomem *)DP5_DMAC0_CHCR3);
+	return n != 0;
 }
+static void dma_lines(unsigned int first, unsigned int lines)
+{
+	dma_pixels(DP5_VRAM_PHYS + first * DP5_LCD_W * 2, DP5_LCD_W * lines);
+}
+#if defined(CONFIG_SH_DP5_EXQLEM) && defined(CONFIG_INET)
+int dp5_lcd_claim(void)
+{
+	unsigned long flags;
+	int ret = 0;
+	raw_spin_lock_irqsave(&dp5_lcd_lock, flags);
+	if (graphics_owner)
+		ret = -EBUSY;
+	else
+		WRITE_ONCE(graphics_owner, true);
+	raw_spin_unlock_irqrestore(&dp5_lcd_lock, flags);
+	return ret;
+}
+void dp5_lcd_release(void)
+{
+	unsigned long flags;
+	raw_spin_lock_irqsave(&dp5_lcd_lock, flags);
+	WRITE_ONCE(graphics_owner, false);
+	raw_spin_unlock_irqrestore(&dp5_lcd_lock, flags);
+	dp5_lcd_refresh(0);
+}
+int dp5_lcd_present(unsigned int x, unsigned int y, unsigned int w, unsigned int h)
+{
+	unsigned long flags;
+	int ret;
+	raw_spin_lock_irqsave(&dp5_lcd_lock, flags);
+	if (!graphics_owner)
+		ret = -EPERM;
+	else {
+		panel_window(x, y, w, h);
+		panel_cmd(0x2c);
+		ret = dma_pixels(CCOMP_DMA_PHYS, w * h) ? 0 : -EIO;
+	}
+	raw_spin_unlock_irqrestore(&dp5_lcd_lock, flags);
+	return ret;
+}
+#endif
 
 void dp5_lcd_refresh(unsigned int top)
 {
@@ -88,6 +153,13 @@ void dp5_lcd_refresh(unsigned int top)
 		local_irq_save(flags);
 	else
 		raw_spin_lock_irqsave(&dp5_lcd_lock, flags);
+#if defined(CONFIG_SH_DP5_EXQLEM) && defined(CONFIG_INET)
+	if (graphics_owner && !bypass) {
+		raw_spin_unlock_irqrestore(&dp5_lcd_lock, flags);
+		return;
+	}
+	panel_window(0, 0, DP5_LCD_W, DP5_LCD_H);
+#endif
 	if (top >= DP5_LCD_H)
 		top = 0;
 	panel_cmd(0x2c);

@@ -3,7 +3,7 @@
 #define _GNU_SOURCE
 #include "tinyx.h"
 #include "azrp.h"
-#include "font8x8.h"
+#include "font8x8_basic.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -40,7 +40,15 @@ struct peer {
 };
 static struct peer peers[MAX_CLIENTS];
 static const char *controls[]={"SPACE","TAB","BKSP","ENTER","PAGE","NEXT","QUIT"};
-int shell_touch_symbol(unsigned,unsigned,unsigned);
+/* Independent two-page symbol layout; no GPL-2-only console font. */
+static int shell_touch_symbol(unsigned page,unsigned row,unsigned col)
+{
+    static const char *const layouts[2][3]={
+        {"1234567890",".,/-\\:;?=+","!@#$%^&*()"},
+        {"1234567890","[]{}<>|'\"\x60","_%~!@#$^&*"}
+    };
+    return page<2&&row<3&&col<10?layouts[page][row][col]:0;
+}
 static void sig_stop(int s){(void)s;stopped=1;}
 static uint32_t now_ms(void *p)
 {
@@ -112,7 +120,7 @@ static uint16_t osk_pixel(int x,int y)
     int ry=y-OSK_Y;
     const struct cell *p=&overlay[ry/8][x/8];
     unsigned ch=p->ch>=32&&p->ch<=126?p->ch:'?';
-    return dp5_font8x8[ch-32][ry%8]&(128>>(x%8))?p->fg:p->bg;
+    return font8x8_basic[ch][ry%8]&(1u<<(x%8))?p->fg:p->bg;
 }
 struct command {uint8_t shader;};
 static void shade(void *u,void *c,void *fragment)

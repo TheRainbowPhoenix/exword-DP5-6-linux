@@ -49,13 +49,22 @@ entry. This makes failures in packaging, UI or MMU handoff visible without
 waiting for a full Buildroot build. It never counts as a Linux boot.
 The toolchain cache is saved immediately after successful creation.
 
-Both emulator jobs use the shared fetch-exqlem action. It uses a pinned SHA-256
-rather than the rate-limited GitHub release API. On replacing the testing ZIP,
-set the repository Actions variable EXQLEM_SHA256 to the new SHA-256 (or update
-the workflow default). The digest is the cache key and is checked even on cache
-hits; a mismatch fails closed. The nested TAR is extracted and the emulator
-is checked with --version. The full boot job uploads built images before
-fetching the emulator so a download error cannot hide the build products.
+Both emulator jobs use the shared fetch-exqlem action to pull
+`ghcr.io/therainbowphoenix/exqlem:latest` (built from ExQlem's
+`feat/exword-rtc-nand` branch). Set the Actions variable `EXQLEM_IMAGE`
+to a commit tag or a digest-qualified reference in the same GHCR package
+to pin the emulator. Each job runs the exact local image ID it pulled and
+checks the OCI source revision; the USB/IP bridge is checked out from that
+revision. No emulator ZIP, extraction or host QEMU libraries are needed.
+The stock fixture remains independently SHA-256 verified.
+
+The Python/QMP harness and kernel build remain on the Ubuntu runner;
+only QEMU executes in Docker. Bind mounts retain identical absolute paths
+for the fixture, QMP socket, NAND/overlay and evidence, and host networking
+lets the existing USB/IP bridge reach the emulator without privileged
+containers. Local native runs may still use `--qemu` and `--plugin`.
+The full boot job uploads built images before pulling the container so a
+registry error cannot hide the build products.
 
 Run #4 proved the real stock Library add-in reaches Linux 6.18.65 and a
 BusyBox shell. Its automated assertion failed because the minimal BusyBox

@@ -1,39 +1,27 @@
-name: Fetch ExQlem testing release and stock fixture
-description: Cache the explicitly pinned release ZIP and unpack its distribution without GitHub API calls.
+name: Pull ExQlem runtime container and stock fixture
+description: Pull the GHCR image and retain its exact image ID for this job; verify the stock ROM fixture separately.
 runs:
   using: composite
   steps:
-    - name: Validate configured ExQlem release digest
+    - name: Pull ExQlem from GHCR
       shell: bash
       run: |
         set -euo pipefail
+        case "$EXQLEM_IMAGE" in
+          ghcr.io/therainbowphoenix/exqlem:*|ghcr.io/therainbowphoenix/exqlem@sha256:*) ;;
+          *) echo "EXQLEM_IMAGE must reference the ExQlem GHCR package" >&2; exit 1 ;;
+        esac
+        docker pull "$EXQLEM_IMAGE"
+        image=$(docker image inspect --format '{{.Id}}' "$EXQLEM_IMAGE")
+        revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
+        [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+        docker run --rm --pull never "$image" qemu-system-sh4eb --version
+        docker run --rm --pull never "$image" sh -ec 'test -s /usr/bin/spu_plugin.so'
+        echo "EXQLEM_RUNTIME_IMAGE=$image" >> "$GITHUB_ENV"
+        echo "EXQLEM_REVISION=$revision" >> "$GITHUB_ENV"
         mkdir -p artifacts
-        [[ "$QEMU_SHA256" =~ ^[0-9a-f]{64}$ ]] || {
-          echo "Set EXQLEM_SHA256 to the testing release ZIP digest" >&2
-          exit 1
-        }
-        echo "Expected ExQlem ZIP SHA-256: $QEMU_SHA256"
-    - uses: actions/cache/restore@v4
-      id: emulator-cache
-      with:
-        path: artifacts/exqlem.zip
-        key: ${{ runner.os }}-${{ runner.arch }}-exqlem-release-v1-${{ env.QEMU_SHA256 }}
-    - name: Download or validate cached release and extract both layers
-      shell: bash
-      run: |
-        set -euo pipefail
-        if ! echo "$QEMU_SHA256  artifacts/exqlem.zip" | sha256sum --status -c; then
-          curl --fail --location --retry 3 "$QEMU_URL" -o artifacts/exqlem.zip.part
-          echo "$QEMU_SHA256  artifacts/exqlem.zip.part" | sha256sum -c
-          mv artifacts/exqlem.zip.part artifacts/exqlem.zip
-        fi
-        echo "$QEMU_SHA256  artifacts/exqlem.zip" | sha256sum -c
-        bash tools/unpack_exqlem.sh artifacts/exqlem.zip artifacts/exqlem
-    - uses: actions/cache/save@v4
-      if: steps.emulator-cache.outputs.cache-hit != 'true'
-      with:
-        path: artifacts/exqlem.zip
-        key: ${{ steps.emulator-cache.outputs.cache-primary-key }}
+        docker image inspect --format '{{json .RepoDigests}}' "$image" > artifacts/exqlem-image-digests.json
+        printf 'ExQlem image: %s (%s)\n' "$image" "$revision"
     - name: Download and verify the pinned fixture
       shell: bash
       run: |

@@ -16,8 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  QEMU_URL: https://github.com/TheRainbowPhoenix/ExQlem/releases/download/testing/ExQlem-linux-x86_64.zip
-  QEMU_SHA256: ${{ vars.EXQLEM_SHA256 || '176faafc94fd202b806b35de231d0fdf4de064dd45c6fb2641413a0e1dd9b407' }}
+  EXQLEM_IMAGE: ${{ vars.EXQLEM_IMAGE || 'ghcr.io/therainbowphoenix/exqlem:latest' }}
   FIXTURE_URL: https://github.com/TheRainbowPhoenix/EXeXS_test/releases/download/Test/exword-yamero-win.zip
   FIXTURE_SHA256: 0fc3290f29e9c6506d01ca6cc3f6eb813aedb8fee2762b2d4c179c92b7411fd1
 
@@ -61,15 +60,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Install build and emulator dependencies
+      - name: Install host build and test dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential gawk texinfo help2man \
             bc bison flex rsync cpio unzip file wget patch perl \
             python3 python3-pil libncurses-dev libssl-dev libelf-dev \
-            xz-utils libglib2.0-0t64 libslirp0 libjpeg-turbo8 \
-            libgtk-3-0t64 libepoxy0 libpixman-1-0
+            xz-utils
       - uses: actions/download-artifact@v4
         with:
           name: DP5-ExQlem-compiled-loader
@@ -196,13 +194,13 @@ jobs:
             build/exqlem-loader/compressed.nm
           include-hidden-files: true
           if-no-files-found: error
-      - name: Fetch released ExQlem and pinned stock ROM fixture
+      - name: Pull ExQlem container and fetch pinned stock ROM fixture
         uses: ./.github/actions/fetch-exqlem
-      - name: Fetch pinned ExQlem USB/IP bridge
+      - name: Fetch USB/IP bridge matching the pulled ExQlem image
         uses: actions/checkout@v4
         with:
           repository: TheRainbowPhoenix/ExQlem
-          ref: 2f57ae77b839ddbade4ef835fe96b454b4d62e8e
+          ref: ${{ env.EXQLEM_REVISION }}
           path: artifacts/exqlem-src
           persist-credentials: false
           sparse-checkout: exword/tools
@@ -222,16 +220,11 @@ jobs:
       - name: Boot stock Library, C/Java and native USB/IP CDC Ethernet
         run: |
           set -euo pipefail
-          qemu=artifacts/exqlem/bin/qemu-system-sh4eb
-          plugin=artifacts/exqlem/bin/spu_plugin.so
-          test -x "$qemu"
-          test -s "$plugin"
           rom=$(find artifacts/fixture -type f -name ROM32A.BIN -print -quit)
           : "${rom:?ROM32A.BIN missing from stock fixture}"
           test -s "$(dirname "$(dirname "$rom")")/store/DRV0/admini.inf"
-          "$qemu" --version
           python3 -u tools/exqlem_boot.py \
-            --qemu "$qemu" --plugin "$plugin" \
+            --image "$EXQLEM_RUNTIME_IMAGE" \
             --fixture "$(dirname "$(dirname "$rom")")" \
             --package build/package/DP5LP --out build/exqlem-evidence \
             --usbip "$USBIP" --usb-tools artifacts/exqlem-src/exword/tools
@@ -242,6 +235,7 @@ jobs:
           name: DP5-ExQlem-boot-evidence
           path: |
             build/exqlem-evidence/
+            artifacts/exqlem-image-digests.json
             build/exqlem-loader/
             build/linux/busybox-dp5/build.log
             build/linux/busybox-dp5/config.log
@@ -261,12 +255,11 @@ jobs:
         with:
           name: DP5-ExQlem-compiled-loader
           path: build
-      - name: Install emulator dependencies
+      - name: Install host test dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            python3-pil unzip libglib2.0-0t64 libslirp0 libjpeg-turbo8 \
-            libgtk-3-0t64 libepoxy0 libpixman-1-0
+            python3-pil unzip
       - name: Package real D01 and diagnostic payload
         run: |
           python3 tools/exqlem_package.py d01 build/exqlem-loader
@@ -275,15 +268,11 @@ jobs:
           touch build/handoff/DP5LP/fileinfo.cji
           cp build/exqlem-loader/dp5ld.d01 build/handoff/DP5LP/
           cp build/handoff/dp5kern.bin build/handoff/DP5LP/
-      - name: Download released emulator and fixture
+      - name: Pull ExQlem container and fetch pinned stock fixture
         uses: ./.github/actions/fetch-exqlem
       - name: Launch installed add-in and verify MMU-off handoff
         run: |
           set -euo pipefail
-          qemu=artifacts/exqlem/bin/qemu-system-sh4eb
-          plugin=artifacts/exqlem/bin/spu_plugin.so
-          test -x "$qemu"
-          test -s "$plugin"
           rom=$(find artifacts/fixture -type f -name ROM32A.BIN -print -quit)
           : "${rom:?ROM32A.BIN missing from stock fixture}"
           test -s "$(dirname "$(dirname "$rom")")/store/DRV0/admini.inf"
@@ -297,5 +286,6 @@ jobs:
           name: DP5-loader-handoff-evidence
           path: |
             build/handoff-evidence/
+            artifacts/exqlem-image-digests.json
             build/exqlem-loader/
           if-no-files-found: warn

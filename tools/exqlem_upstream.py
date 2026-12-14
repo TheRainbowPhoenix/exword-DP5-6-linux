@@ -51,7 +51,7 @@ def dns_reply(packet, name):
     return response + question + answer, queried, qtype, bool(answer)
 
 
-def serve(token):
+def serve(token, ports=(53, 8081, 2324)):
     name = token + ".dp5.test"
 
     class DNS(socketserver.BaseRequestHandler):
@@ -98,12 +98,13 @@ def serve(token):
             self.wfile.flush()
             emit(kind, peer=self.client_address[0], token=token)
 
-    with socketserver.UDPServer((ADDRESS, 53), DNS) as dns, \
-         http.server.HTTPServer((ADDRESS, 8081), HTTP) as http, \
-         socketserver.TCPServer((ADDRESS, 2324), TCP) as tcp:
-        for service in (dns, http, tcp):
+    with socketserver.UDPServer((ADDRESS, ports[0]), DNS) as dns, \
+         http.server.HTTPServer((ADDRESS, ports[1]), HTTP) as httpd, \
+         socketserver.TCPServer((ADDRESS, ports[2]), TCP) as tcp:
+        for service in (dns, httpd, tcp):
             threading.Thread(target=service.serve_forever, daemon=True).start()
-        emit("ready", address=ADDRESS, name=name)
+        emit("ready", address=ADDRESS, name=name,
+             ports=[service.server_address[1] for service in (dns, httpd, tcp)])
         threading.Event().wait()
 
 

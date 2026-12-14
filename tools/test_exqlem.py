@@ -5,7 +5,8 @@ from pathlib import Path
 from exqlem_package import install, KEY1, KEY2
 from exqlem_boot import (decode_vram, font_map, WIDTH, HEIGHT, MARKER,
                          MACHINE, userspace_ready, shell_command_completed,
-                         COMPILER_MARKER, HELLO_OUTPUT, C_EXAMPLES, compiler_completed)
+                         COMPILER_MARKER, HELLO_OUTPUT, C_EXAMPLES, compiler_completed,
+                         JAVA_MARKER, JAVA_OUTPUT, java_completed)
 
 
 class TestInstalledLayout(unittest.TestCase):
@@ -63,6 +64,13 @@ class TestInstalledLayout(unittest.TestCase):
         self.assertFalse(compiler_completed(HELLO_OUTPUT + "\n" + COMPILER_MARKER))
         self.assertTrue(compiler_completed(good))
         self.assertFalse(compiler_completed(good + "\nSH4CC NATIVE CHECK FAILED"))
+
+    def test_java_requires_real_output_and_marker(self):
+        self.assertFalse(java_completed(JAVA_MARKER))
+        self.assertFalse(java_completed(JAVA_OUTPUT))
+        self.assertTrue(java_completed(JAVA_OUTPUT + "\n" + JAVA_MARKER))
+        self.assertFalse(java_completed(JAVA_OUTPUT + "\n" + JAVA_MARKER +
+                                        "\nSH4JC JVM NATIVE CHECK FAILED"))
 
     def test_shell_requires_echo_and_output(self):
         self.assertFalse(shell_command_completed("# echo exqlem\n#"))

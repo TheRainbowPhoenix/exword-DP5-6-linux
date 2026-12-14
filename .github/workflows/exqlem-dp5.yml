@@ -103,6 +103,16 @@ jobs:
             build/linux/buildroot-2026.08.2
             build/linux/out-br/host
           key: ${{ steps.toolchain-cache.outputs.cache-primary-key }}
+      - name: Fetch pinned Neptune Java sources and class library
+        uses: actions/checkout@v4
+        with:
+          repository: TheRainbowPhoenix/NTOS_SH4
+          ref: 1477c90611f70b4c6e8983b5854feb90c1706472
+          path: build/neptune-source
+          persist-credentials: false
+          sparse-checkout: |
+            sh4cc/java
+            sh4cc/LICENSE
       - name: Build DP5 Linux kernel
         run: |
           DP5_EXQLEM=1 BOARD=dp5 DP5_CMDLINE="console=ttyDP0 rdinit=/init exqlem.test=1" bash linux/build.sh kernel
@@ -113,6 +123,13 @@ jobs:
           "${cross}nm" -n build/linux/out-dp5/kbuild/arch/sh/boot/compressed/vmlinux > build/exqlem-loader/compressed.nm
           python3 loader-dp5/scripts/check_layout.py --exqlem \
             --zimage build/linux/out-dp5/zImage --nm build/exqlem-loader/compressed.nm
+          python3 - <<'PY'
+          from pathlib import Path
+          symbols = {p[2]: int(p[0], 16) for l in Path('build/linux/out-dp5/kbuild/System.map').read_text().splitlines() if len(p := l.split()) == 3}
+          end = symbols['_end'] & 0x1fffffff
+          print(f'Kernel end: 0x{end:08x}, framebuffer starts at 0x0c200000')
+          assert end <= 0x0c200000, 'Expanded Linux kernel overlaps framebuffer'
+          PY
       - name: Assemble flat DP5LP install package
         run: |
           python3 loader-dp5/scripts/mkpkg_htm.py write build/package/DP5LP
@@ -146,7 +163,12 @@ jobs:
             build/linux/sh4cc-dp5/shlink
             build/linux/sh4cc-dp5/linuxrt.obj
             build/linux/sh4cc-dp5/*.elf.txt
-            build/linux/sh4cc-dp5/host/hello.elf.txt
+            build/linux/sh4cc-dp5/host/*.elf.txt
+            build/linux/sh4java-dp5/sh4java
+            build/linux/sh4java-dp5/RT.PAK
+            build/linux/sh4java-dp5/sh4java.elf.txt
+            build/linux/sh4java-dp5/LICENSE
+            build/linux/sh4java-dp5/UPSTREAM
             build/exqlem-loader/dp5ld.elf
             build/exqlem-loader/dp5ld.dis
             build/exqlem-loader/compressed.nm

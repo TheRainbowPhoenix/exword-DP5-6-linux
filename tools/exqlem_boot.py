@@ -31,6 +31,14 @@ COMPILER_MARKER = "SH4CC NATIVE COMPILE LINK RUN OK"
 HELLO_OUTPUT = "Hello from sh4cc 42"
 C_EXAMPLES = ("C arrays 12345 fib=55", "C file linux bytes=5",
               "C args exword 42 hex=2a", "SH4CC C EXAMPLES PASS")
+JAVA_OUTPUT = "Hello from SH4JC 42"
+JAVA_MARKER = "SH4JC JVM NATIVE PASS"
+
+
+def java_completed(text):
+    lines = [line.strip() for line in text.splitlines()]
+    return (JAVA_OUTPUT in lines and JAVA_MARKER in lines and
+            "SH4JC JVM NATIVE CHECK FAILED" not in text)
 
 
 def userspace_ready(text):
@@ -368,6 +376,15 @@ def boot(args):
                     "output": HELLO_OUTPUT, "exit_status": 42,
                     "examples": list(C_EXAMPLES)}, indent=2))
                 print("DP5 NATIVE SH4CC COMPILE LINK RUN PASS", flush=True)
+                def java_ready(text):
+                    if "SH4JC JVM NATIVE CHECK FAILED" in text:
+                        raise RuntimeError("native SH4JC/JVM compile/run failed")
+                    return java_completed(text)
+                wait_console(qmp, out, glyphs, java_ready, "linux-sh4java", 180)
+                (out / "sh4java-verified.json").write_text(json.dumps({
+                    "compiler": "native Neptune SH4JC", "vm": "native SH4JVM",
+                    "source": "/examples/Hello.java", "output": JAVA_OUTPUT}, indent=2))
+                print("DP5 NATIVE JAVA COMPILE AND JVM RUN PASS", flush=True)
                 # Exercise the actual KEYSC -> tty -> BusyBox -> LCD path.
                 # AUDIO/F12 maps to space in this DP5 keyboard driver.
                 for key in ["e", "c", "h", "o", "f12", "e", "x", "q", "l", "e", "m", "ret"]:
@@ -381,6 +398,8 @@ def boot(args):
                     "native_compiler": "sh4cc + shlink",
                     "compiled_program_output": HELLO_OUTPUT,
                     "compiled_program_exit_status": 42,
+                    "native_java": "sh4jc + sh4jvm",
+                    "java_output": JAVA_OUTPUT,
                     "interactive_command": COMMAND,
                     "interactive_output": "exqlem"}, indent=2))
                 print("EXQLEM DP5 LINUX BOOT AND INTERACTIVE SHELL PASS", flush=True)

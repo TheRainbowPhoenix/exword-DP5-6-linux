@@ -124,6 +124,8 @@ do_kernel() {
                 SH4CC_OUT="$LX/sh4cc-dp5"
                 SH4CC_SRC="$TOP/third_party/sh4cc/linux"
                 bash "$TOP/tools/build-sh4cc-linux.sh" "$CROSS_COMPILE" "$SH4CC_OUT"
+                SH4JAVA_OUT="$LX/sh4java-dp5"
+                bash "$TOP/tools/build-sh4java-linux.sh" "$CROSS_COMPILE" "$SH4JAVA_OUT"
                 cat >> "$INITRAMFS_SRC" <<EOF
 dir /tmp 01777 0 0
 dir /include 0755 0 0
@@ -144,6 +146,16 @@ file /examples/arrays.c $SH4CC_SRC/arrays.c 0644 0 0
 file /examples/fileio.c $SH4CC_SRC/fileio.c 0644 0 0
 file /examples/args.c $SH4CC_SRC/args.c 0644 0 0
 file /examples/sh4cc-test $SH4CC_SRC/selftest.sh 0755 0 0
+dir /lib/sh4java 0755 0 0
+file /bin/sh4java $SH4JAVA_OUT/sh4java 0755 0 0
+slink /bin/sh4jc sh4java 0777 0 0
+slink /bin/sh4jvm sh4java 0777 0 0
+slink /bin/javac sh4java 0777 0 0
+slink /bin/java sh4java 0777 0 0
+file /lib/sh4java/RT.PAK $SH4JAVA_OUT/RT.PAK 0644 0 0
+file /lib/sh4java/LICENSE $SH4JAVA_OUT/LICENSE 0644 0 0
+file /examples/Hello.java $SH4CC_SRC/Hello.java 0644 0 0
+file /examples/sh4java-test $SH4CC_SRC/java-selftest.sh 0755 0 0
 EOF
             fi
         fi

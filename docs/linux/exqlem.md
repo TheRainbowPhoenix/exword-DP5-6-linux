@@ -91,3 +91,25 @@ hello executable. In CI /init runs the same native compile/link/execute
 sequence before opening the interactive shell. The QEMU harness requires
 both output and an explicit success marker, then tests keyboard input.
 This is a small C compiler, not GCC or a full Linux libc/sysroot.
+
+## Native Neptune Java compiler and VM
+
+The emulator image also includes SH4JC and SH4JVM from Neptune commit
+1477c90611f70b4c6e8983b5854feb90c1706472. The build checks out this exact revision, changes the
+upstream Linux/SH OS detection to use POSIX rather than Neptune calls, and
+cross-links the compiler and interpreter into one static no-FPU Linux ELF
+(to avoid carrying two copies of the VM). `sh4jc`/`javac` and
+`sh4jvm`/`java` are aliases for that executable; the upstream class files
+are packed into /lib/sh4java/RT.PAK, with the original license.
+
+    sh4jc -d /tmp /examples/Hello.java
+    sh4jvm -Xmx524288 -cp /tmp Hello
+
+CI builds and runs a host regression before cross-building, then requires
+native guest compilation of Hello.java and execution of the resulting
+class. No precompiled Hello.class is installed in the guest. The example
+prints Hello from SH4JC 42. The Java compiler supports the upstream Java
+source subset; the VM interprets class files, not hardware BTU. The
+full class library is supplied, but Linux kernel services (networking etc.)
+remain limited and are not claimed to work. A kernel end check prevents
+an expanded image from overwriting the existing LCD framebuffer.

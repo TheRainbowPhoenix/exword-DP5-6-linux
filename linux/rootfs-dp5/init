@@ -22,6 +22,9 @@ case "$(cat /proc/cmdline)" in
             if ! /examples/sh4cc-test; then
                 echo "SH4CC NATIVE CHECK FAILED"
             fi
+            if ! /examples/sh4java-test; then
+                echo "SH4JC JVM NATIVE CHECK FAILED"
+            fi
         else
             echo "EXQLEM USERSPACE CHECK FAILED"
         fi

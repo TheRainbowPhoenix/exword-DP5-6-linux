@@ -36,11 +36,20 @@ if marker not in s:
     old = "void _XFreeX11XCBStructure(Display *dpy)\n{"
     assert s.count(old) == 1
     s = s.replace(old, old + "\n\tif (!dpy->xcb)\n\t\treturn;")
+    old = "\tdpy->fd = xcb_get_file_descriptor(c);"
+    new = """\tif (xcb_connection_has_error(c)) {
+\t\tfprintf(stderr, "DP5 XCB connection error %d\\\\n", xcb_connection_has_error(c));
+\t\tdpy->xcb->connection = c;
+\t\treturn 0;
+\t}
+\tdpy->fd = xcb_get_file_descriptor(c);"""
+    assert s.count(old) == 1
+    s = s.replace(old, new)
     p.write_text(s)
 p = root / "src/OpenDis.c"
 s = p.read_text()
-old = "if(dpy->xcb->connection)"
-new = "if(dpy->xcb && dpy->xcb->connection)"
+old = "xcb_connection_t *connection = dpy->xcb->connection;"
+new = "xcb_connection_t *connection = dpy->xcb ? dpy->xcb->connection : NULL;"
 if new not in s:
     assert s.count(old) == 1, "unexpected Xlib OOM cleanup"
     p.write_text(s.replace(old, new))

@@ -5,7 +5,7 @@ set -eu
 # With the minimal BusyBox build, kill is an external applet, not an ash
 # builtin. Check it before starting anything; command-not-found must
 # never be misreported as a dead X server.
-if ! /bin/kill -0 "$"; then
+if ! /bin/kill -0 "$$"; then
     echo "X11 START FAILED: /bin/kill preflight"
     exit 1
 fi

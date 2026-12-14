@@ -113,3 +113,9 @@ startx execute a real signal-0 check against their own PID. A subsequent
 process exit includes its wait status and startup-stage diagnostics; CI
 captures those lines before treating the session as failed. This fixes a
 supervision defect, not proof of a working guest X11 session or 6 MiB fit.
+
+CI #49297248884 confirmed the kill applet was present but both supervisor
+preflight commands accidentally contained a single literal dollar sign
+instead of the shell PID expansion. Corrected both scripts; host tests now
+execute the actual shipped checks and check a real child's exit status.
+No RAM or storage configuration changes are required for this fix.

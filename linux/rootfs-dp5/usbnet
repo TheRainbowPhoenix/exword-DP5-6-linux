@@ -12,7 +12,7 @@ case "$1" in
         # Never enable by default. Only use on a trusted isolated USB link.
         mkdir -p /dev/pts
         if [ ! -e /dev/pts/ptmx ]; then
-            mount -t devpts devpts /dev/pts
+            mount -t devpts -o mode=620,ptmxmode=0666 devpts /dev/pts
         fi
         echo "WARNING: unauthenticated root telnet on private USB link"
         telnetd -b 192.168.77.2:2323 -l /bin/sh

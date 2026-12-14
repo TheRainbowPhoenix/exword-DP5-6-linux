@@ -125,6 +125,8 @@ jobs:
           grep -Fx CONFIG_HTTPD=y build/linux/busybox-dp5/busybox.config
           grep -Fx CONFIG_FEATURE_HTTPD_CGI=y build/linux/busybox-dp5/busybox.config
           grep -Fx CONFIG_TELNETD=y build/linux/busybox-dp5/busybox.config
+          grep -Fx CONFIG_FEATURE_DEVPTS=y build/linux/busybox-dp5/busybox.config
+          grep -Fx CONFIG_FEATURE_SH_MATH=y build/linux/busybox-dp5/busybox.config
           cross=build/linux/out-br/host/bin/sh4aeb-buildroot-linux-musl-
           "${cross}nm" -n build/linux/out-dp5/kbuild/arch/sh/boot/compressed/vmlinux > build/exqlem-loader/compressed.nm
           python3 loader-dp5/scripts/check_layout.py --exqlem \

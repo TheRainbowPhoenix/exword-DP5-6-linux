@@ -45,7 +45,8 @@ def telnet_probe(token, outbound=False):
     import re
     a = int(token, 16)
     expected = f"DP5-TELNET-{a + 17}".encode()
-    extra = f"/bin/usbnet-test {token}; " if outbound else ""
+    extra = (f"/bin/usbnet-test {token}; rc=$?; "
+             "echo DP5-OUTBOUND-STATUS-$rc; " if outbound else "")
     command = f"echo DP5-TELNET-$(({a}+17)); uname -m; {extra}exit\r\n".encode()
     assert expected not in command
     transcript = bytearray()
@@ -61,6 +62,7 @@ def telnet_probe(token, outbound=False):
     if sock is None:
         raise RuntimeError("guest telnetd not listening")
     sent = False
+    closed = False
     with sock:
         sock.settimeout(2)
         while time.monotonic() < deadline:
@@ -69,6 +71,7 @@ def telnet_probe(token, outbound=False):
             except socket.timeout:
                 continue
             if not data:
+                closed = True
                 break
             pending.extend(data)
             while pending:
@@ -105,6 +108,8 @@ def telnet_probe(token, outbound=False):
     assert sent and expected in lines and b"sh4a_nofpueb" in lines, transcript
     print("DP5 REMOTE TELNET SHELL PASS")
     if outbound:
+        assert closed, "outbound shell timed out before exiting"
+        assert b"DP5-OUTBOUND-STATUS-0" in lines, transcript
         for marker in (b"DP5 GATEWAY PING PASS", b"DP5 ROUTED PING PASS",
                        b"DP5 DNS AND NAME PING PASS", b"DP5 OUTBOUND PASS",
                        f"DP5 HTTP {token}".encode(), f"DP5 TCP {token}".encode(),
@@ -253,8 +258,16 @@ def verify_usbnet(port, usbip, tools, out, start_telnet):
             if server.poll() is not None or time.monotonic() >= deadline:
                 raise RuntimeError("upstream DNS/HTTP/TCP services not ready")
             time.sleep(.2)
-        transcript = run(*prefix, sys.executable, str(Path(__file__).resolve()),
-                         "--outbound-probe", token, timeout=150)
+        try:
+            transcript = run(*prefix, sys.executable, str(Path(__file__).resolve()),
+                             "--outbound-probe", token, timeout=150)
+        except RuntimeError as exc:
+            (out / "usb-outbound-failure.txt").write_text(str(exc))
+            # Capture before deleting the network/terminating the guest.
+            for namespace in (ns, upstream):
+                run("sudo", "ip", "-n", namespace, "-s", "link", "show")
+                run("sudo", "ip", "-n", namespace, "neigh", "show")
+            raise
         (out / "usb-outbound-transcript.txt").write_text(transcript)
         assert "DP5 OUTBOUND GUEST COMMANDS PASS" in transcript
         events = [json.loads(line) for line in server_log.read_text().splitlines()]

@@ -95,3 +95,12 @@ token. No host proxy, public Internet, NAT or QEMU netdev is used in
 CI. Routing is enabled only in the temporary router namespace; both
 namespaces and their services are cleaned up. This tests L3 forwarding,
 not Internet reachability or physical-device compatibility.
+
+Run 49206341114 reached the first guest-originated gateway echo reply,
+then stalled. The final PC 0x8c00516c resolves inside default_idle
+(0x8c005154), and the bridge recorded long gaps in USB traffic. The
+emulator network profile now uses generic IRQ-enabled polling idle
+instead of SuperH SLEEP. This is a targeted workaround for suspected
+emulated idle/timer progress, not proof of the underlying QEMU bug.
+Hardware builds are unchanged. The test still requires all original
+network operations, a zero guest exit status and a complete transcript.

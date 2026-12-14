@@ -38,7 +38,8 @@ xloadcols(void) {
     for(r=0;r<6;r++) for(g=0;g<6;g++) for(b=0;b<6;b++)
         dc.col[i++]=dp5_pixel(v,((r?55+40*r:0)<<16)|((g?55+40*g:0)<<8)|(b?55+40*b:0));
     for(r=0;r<24;r++) dc.col[i++]=dp5_pixel(v,(8+10*r)*0x10101);
-}'''+s[b:]replace("else\n\t\ttputs(buf, ret);", "else if(ret == 0)\n\t\texit(0);\n\telse\n\t\ttputs(buf, ret);")
+}'''+s[b:]
+replace("else\n\t\ttputs(buf, ret);", "else if(ret == 0)\n\t\texit(0);\n\telse\n\t\ttputs(buf, ret);")
 replace("if(select(MAX(xfd, cmdfd)+1, &rfd, NULL, NULL, NULL) < 0) {",
         "struct timeval tv = {0,0};\n\t\tif(select(MAX(xfd, cmdfd)+1, &rfd, NULL, NULL, XPending(xw.dis) ? &tv : NULL) < 0) {")
 # The terminal already retains its entire character grid and redraws on
@@ -57,8 +58,8 @@ replace("XRectangle r = { x * xw.cw, y * xw.ch, xw.cw, xw.ch };", "XRectangle r 
 replace("XFillRectangle(xw.dis, xw.buf, dc.gc, 0, 0, xw.bufw, xw.bufh);", "XFillRectangle(xw.dis, xw.buf, dc.gc, 0, 0, xw.w, xw.h);")
 # Cache the effective displayed cell (including selection and cursor).
 # Expose/resizes invalidate the cache; normal PTY input draws changed cells.
-a=s.index("void\\ndraw(int redraw_all) {")
-b=s.index("\\n}\\n",a)+2
+a=s.index("void\ndraw(int redraw_all) {")
+b=s.index("\n}\n",a)+2
 s=s[:a]+'''static Glyph *painted;
 static int painted_cols, painted_rows;
 static Glyph visible_cell(int x,int y) {
@@ -81,7 +82,7 @@ draw(int redraw_all) {
     if(painted_cols!=term.col || painted_rows!=term.row || !painted) {
         free(painted);
         painted=calloc((size_t)term.col*term.row,sizeof(*painted));
-        if(!painted) die("DP5 st screen cache allocation failed\\\\n");
+        if(!painted) die("DP5 st screen cache allocation failed\\n");
         painted_cols=term.col; painted_rows=term.row;
         redraw_all=1;
     }

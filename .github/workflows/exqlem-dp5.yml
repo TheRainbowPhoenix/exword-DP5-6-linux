@@ -194,7 +194,7 @@ jobs:
           # 2880 KiB FAT / 4 KiB = 720 logical clusters, 24 Fugue sectors.
           DP5_EXQLEM=1 DP5_X11=1 DP5_X11_STORAGE=1 DP5_X11_RAM=8 BOARD=dp5 \
             OUT="$out" \
-            DP5_CMDLINE="console=ttyDP0 rdinit=/init exqlem.test=1 dp5.x11=1 dp5.fugue_fixture=0x0cc00000,24 dp5.apps=/dev/dp5fugue" \
+            DP5_CMDLINE="console=ttyDP0 rdinit=/init exqlem.test=1 dp5.x11=1 dp5.sd=1 dp5.apps=/dev/dp5sd1" \
             bash linux/build.sh kernel
           grep -Fx CONFIG_MEMORY_SIZE=0x00800000 "$out/kbuild/.config"
           grep -Fx CONFIG_SH_DP5_STORAGE=y "$out/kbuild/.config"
@@ -212,6 +212,7 @@ jobs:
           mkfs.fat -C -F 12 "$out/fat.img" 2880
           mmd -i "$out/fat.img" ::DP5X11
           mcopy -i "$out/fat.img" "$out/storage/DP5X11/"* ::DP5X11/
+          python3 tools/mk_dp5_sd_fixture.py "$out/fat.img" "$out/sd.img"
           test "$(python3 tools/mk_dp5_fugue_fixture.py "$out/fat.img" "$out/fugue-fixture.bin")" = 24
           python3 loader-dp5/scripts/mkpkg_htm.py write build/package-storage/DP5LP
           python3 loader-dp5/scripts/mkpkg_htm.py check build/package-storage/DP5LP
@@ -235,6 +236,7 @@ jobs:
             build/linux/busybox-dp5/busybox.config
             build/linux/out-dp5-storage/storage/
             build/linux/out-dp5-storage/fugue-fixture.bin
+            build/linux/out-dp5-storage/sd.img
             build/package-storage/
           include-hidden-files: true
           if-no-files-found: warn
@@ -244,7 +246,7 @@ jobs:
           require-usb-tools: 'true'
       - name: Prepare cached DP5 emulator image
         uses: ./.github/actions/prepare-dp5-exqlem
-      - name: Boot native X11 from synthetic Fugue on eight MiB
+      - name: Boot native X11 from SDHI on eight MiB
         run: |
           set -euo pipefail
           rom=$(find artifacts/fixture -type f -name ROM32A.BIN -print -quit)
@@ -253,7 +255,7 @@ jobs:
             --image "$EXQLEM_RUNTIME_IMAGE" \
             --fixture "$(dirname "$(dirname "$rom")")" \
             --package build/package-storage/DP5LP --out build/exqlem-storage-evidence \
-            --fugue-fixture build/linux/out-dp5-storage/fugue-fixture.bin --x11
+            --sd-image build/linux/out-dp5-storage/sd.img --x11
       - name: Retain eight-MiB boot evidence
         if: always()
         uses: actions/upload-artifact@v4

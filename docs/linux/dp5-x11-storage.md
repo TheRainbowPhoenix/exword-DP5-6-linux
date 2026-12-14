@@ -1,97 +1,69 @@
-# Eight-MiB X11 storage profile (experimental)
+# Eight-MiB storage-backed X11
 
-The normal embedded X11 build remains available. The storage profile is
-opt-in and keeps the two large static ELFs out of initramfs. FAT file-backed
-text can be reclaimed and faulted back in; private writable pages and the
-server framebuffer still use RAM. The package is flat, DOS 8.3 compatible,
-and requires no writable system filesystem.
-
-Build after preparing the normal SH4A big-endian musl toolchain and pinned
-X11 sources:
+All X11 builds on this branch now require 8 MiB RAM. No embedded X11 or
+14 MiB profile is built. The stock loader's physical staging limit is
+unchanged; ExQlem still has a separate staging area outside Linux RAM.
 
 ```sh
 BOARD=dp5 DP5_X11=1 DP5_X11_STORAGE=1 DP5_X11_RAM=8 \
-  DP5_CMDLINE="console=ttyDP0 rdinit=/init dp5.x11=1 dp5.apps=/dev/dp5fugue" \
+  DP5_CMDLINE="console=ttyDP0 rdinit=/init dp5.x11=1 dp5.sd=1 dp5.apps=/dev/dp5sd1" \
   bash linux/build.sh kernel
 ```
 
-For ExQlem add DP5_EXQLEM=1; do not enable DP5_USB_NET unless required.
-The experimental profile places console VRAM at physical 0x0c7a0000 and
-reserves the DMA scratch immediately after it, inside eight MiB. The
-physical loader's original staging limit and firmware gate are unchanged.
-A physical build must still pass the loader's check_layout.py (without
---exqlem); do not install if it does not fit. The emulator's extended
-staging remains an emulator convenience, not extra usable guest memory.
+For ExQlem add DP5_EXQLEM=1. The SD driver is experimental; do not install
+the physical kernel until its staging size and board-specific SDHI
+clock/pin configuration are verified.
 
-Copy the generated storage/DP5X11 directory to the root of a FAT volume,
-including CCSERVER.BIN and CCAPPS.BIN. Pass its **Linux** block device via
-dp5.apps=/dev/xxx; startx mounts it read-only and refuses to start if files
-are absent. It never copies the executables into RAM. BusyBox and scripts
-remain in initramfs; /tmp remains volatile. The default paths assume a FAT
-root directory, not the firmware's add-in-specific path.
+## Boot and applications
 
-## Hardware boundary
+The small static C /init mounts proc, devtmpfs, and the explicitly
+selected FAT volume read-only, then execs file-backed BusyBox to run
+/init-stage2. No BusyBox, TinyX or Xlib ELF is unpacked in RAM. The package
+contains DP5X11/{BUSYBOX,CCSERVER,CCAPPS}.BIN and SHA256.TXT. It is generated
+under the output directory's storage tree. Mount errors stop with an
+explicit console message (reboot with a recovery kernel/card).
 
-Neptune's EX-word host filesystem preserves firmware RAM, MMU mappings
-and state around every firmware API call. Linux currently destroys that
-state in loader-dp5/src/stub.S and owns the whole RAM arena. Calling the
-old service dispatcher from Linux is not safe without a new coexistence
-architecture. ClassPad's raw NOR Fugue geometry is also not a confirmed
-DP5 storage map. The FAT package path is independent of the block
-transport; neither native SD nor DP5 internal storage is proven yet.
-The storage and physical graphics profile must be treated as experimental.
-No flash writes, partition creation, formatting, or firmware calls after
-handoff are implemented.
+The new X11 root is depth 16, RGB565, 528x320, 337920 bytes. It is a patched
+copy of the pinned TinyX source. CATWM and st convert palette entries
+using actual visual masks. st caches displayed cells (including cursor
+and selection); Expose and ConfigureNotify force complete redraw.
+No duplicate terminal pixmaps. TinyX exposes fewer protocol extensions
+and uses bounded client queues. These changes require real host and SH4
+regression evidence; theoretical savings are not measured PSS.
 
-An experimental raw NOR adapter is built into the storage profile. It
-registers /dev/dp5fugue only with an explicitly supplied, independently
-verified window:
+## Storage
 
-    dp5.fugue=<physical NOR offset>,<128-KiB sector count> dp5.apps=/dev/dp5fugue
+- `dp5.sd=1 dp5.apps=/dev/dp5sd1`: read-only SDHC/SDXC PIO via SDHI at
+  0xa4cf0000, documented by [ExQlem's SD test](https://github.com/TheRainbowPhoenix/ExQlem/blob/062d0d01e5801755dcc090dcc93b2aa198ca5eee/exword/test/sd.c).
+  Uses bounded polling and a serialized worker, no NAND or NOR writes.
+  Requires working controller clocks/pins inherited from firmware.
+  SDSC, hotplug, DMA and physical-board timings are not validated.
+- `dp5.fugue=<verified NOR offset>,<128-KiB sectors> dp5.apps=/dev/dp5fugue`:
+  existing read-only raw Fugue/FAT mapping, no default physical geometry.
+- ExQlem-only `dp5.fugue_fixture=0x0cc00000,24`: optional synthetic Fugue
+  test, not storage hardware. CI uses actual SDHI emulation and a disposable
+  MBR SD image, while the host Fugue parser regression remains in place.
 
-There is no default geometry and the window must fit inside the DP5
-32-MiB ROM address space. The adapter validates metadata ECC, selects
-the lowest version per logical cluster, recognises FAT12/16 (MBR first
-partition or superfloppy), and exposes only the read-only FAT partition.
-No program/erase operation exists. The map costs 60 bytes per physical
-sector (at most 15 KiB); earlier versions are read from flash when needed,
-so no temporary 32-bit version table is required. File payload CRC/ECC
-correction is not implemented. Do not select a raw window on physical
-hardware until the board's storage bus and geometry have been verified.
-For the firmware's drv0/crd0 names, a native SD/controller transport or
-a separately engineered host-world bridge is still necessary.
-
-Host parser test:
-
-    cc -std=c99 -Wall -Wextra -Werror tools/test_dp5_fugue.c -o /tmp/fugue-test
-    /tmp/fugue-test
-
-The test uses disposable synthetic flash only; it is not DP5 hardware evidence.
-
-## Rendering
-
-The pinned TinyX API requires a depth-24/32-bpp root visual; RGB565 is not
-a mere config change. The historical st client now draws directly to the
-window instead of retaining a duplicate server pixmap. Expose events still
-redraw from its character grid. The maximum eliminated pixel storage for
-two tiles is approximately 660 KiB at 32 bpp, less borders and gaps;
-measure the actual guest rather than treating this as a PSS result.
+Neptune's host filesystem preserves Casio firmware RAM, MMU mappings and
+state around file calls. This kernel destroys that state. Its drv0
+corresponds to internal NAND via firmware FTL; ExQlem fsmirror hooks are
+file APIs, not a Linux NAND block transport. The documented FLCTL/NAND
+registers do not establish the on-device FTL layout or bad-block/ECC
+management. Native NAND and persistent Fugue writes remain gated pending
+verified hardware dumps/geometry and failure-safe writer tests. Do not
+reuse ClassPad NOR offsets on DP5. No physical writes are enabled.
 
 References: [Neptune stage1](https://github.com/TheRainbowPhoenix/NTOS_SH4/blob/neptune/boot/ntldr/exword/stage1.c),
-[Neptune read-only Fugue driver](https://github.com/TheRainbowPhoenix/NTOS_SH4/blob/neptune/drivers/fugue.c),
+[Neptune Fugue](https://github.com/TheRainbowPhoenix/NTOS_SH4/blob/neptune/drivers/fugue.c),
 [ClassPad reader](https://github.com/KaraRyougi/wince-classpad/blob/main/bsp/classpad50/SRC/INC/classpad_fugue.h),
-[ClassPad writer](https://github.com/KaraRyougi/wince-classpad/blob/main/bsp/classpad50/SRC/INC/classpad_fuguewr.h).
+[ClassPad writer](https://github.com/KaraRyougi/wince-classpad/blob/main/bsp/classpad50/SRC/INC/classpad_fuguewr.h),
+[ExQlem file mirror](https://github.com/TheRainbowPhoenix/ExQlem/blob/062d0d01e5801755dcc090dcc93b2aa198ca5eee/exword/docs/fsmirror.md).
 
-## Emulator regression (not a physical storage test)
+## CI
 
-CI also builds the eight-MiB image without IPv4, makes a 2560 KiB FAT12
-volume containing the two SH4 executables, encodes it with
-tools/mk_dp5_fugue_fixture.py, and uses QEMU's generic loader to place the
-read-only synthetic record image at 0x0cc00000 (22 sectors, outside Linux's
-configured eight MiB and outside its compressed image staging). The
-dp5.fugue_fixture parameter exists **only** in ExQlem builds; no physical
-kernel can use it. It is an emulated storage medium, not part of the Linux
-RAM budget, and not an image to flash to hardware. QEMU's physical backing
-RAM remains 16 MiB. The actual desktop regression must still launch two
-st windows, save through vi and report PSS, as in the original profile.
-The separate 14 MiB embedded profile remains a regression reference.
+Prior eight-MiB synthetic Fugue boot succeeded with 4720 KiB early available,
+1320-byte map, and an interactive BusyBox shell. Both old desktop runs
+timed out at a fixed-pixel screenshot check, not a proven OOM. New CI
+requires a real RGB565 XQueryTree/focus geometry check, actual screenshots,
+vi save and client PSS; console startup stages and logs are retained on
+failure. SDHI test uses an MBR card image, not extra RAM backing the apps.

@@ -107,7 +107,8 @@ def telnet_probe(token, outbound=False):
     if outbound:
         for marker in (b"DP5 GATEWAY PING PASS", b"DP5 ROUTED PING PASS",
                        b"DP5 DNS AND NAME PING PASS", b"DP5 OUTBOUND PASS",
-                       f"DP5 HTTP {token}".encode(), f"DP5 TCP {token}".encode()):
+                       f"DP5 HTTP {token}".encode(), f"DP5 TCP {token}".encode(),
+                       f"DP5 TELNET {token}".encode()):
             assert marker in lines, (marker, transcript)
         assert b"192.168.77.2" in transcript and b"198.18.0.2" in transcript
         print("DP5 OUTBOUND GUEST COMMANDS PASS")
@@ -240,7 +241,7 @@ def verify_usbnet(port, usbip, tools, out, start_telnet):
         run(*prefix, "sysctl", "-w", "net.ipv4.ip_forward=1")
         run("sudo", "ip", "-n", ns, "route", "show")
         run("sudo", "ip", "-n", upstream, "route", "show")
-        token = secrets.token_hex(4)
+        token = secrets.token_hex(3)  # fit the guest's 32-bit signed ash arithmetic
         server_log = out / "usb-upstream-services.jsonl"
         with server_log.open("w") as log:
             server = subprocess.Popen(["sudo", "ip", "netns", "exec", upstream,
@@ -260,7 +261,7 @@ def verify_usbnet(port, usbip, tools, out, start_telnet):
         assert any(e.get("event") == "dns" and e.get("peer") == GUEST_IP and
                    e.get("name") == token + ".dp5.test" and e.get("answer") == "198.18.0.2"
                    for e in events), events
-        for kind in ("http", "tcp"):
+        for kind in ("http", "tcp", "telnet"):
             assert any(e.get("event") == kind and e.get("peer") == GUEST_IP and
                        e.get("token") == token for e in events), events
         (out / "usb-outbound-verified.json").write_text(json.dumps({
@@ -268,7 +269,7 @@ def verify_usbnet(port, usbip, tools, out, start_telnet):
             "topology": "USB CDC ECM -> native runner IP forwarding -> isolated veth Ethernet",
             "ping_gateway": "passed", "ping_routed": "passed",
             "dns": token + ".dp5.test", "ping_by_name": "passed",
-            "http": "passed", "netcat": "passed", "token": token,
+            "http": "passed", "netcat": "passed", "telnet_client": "passed", "token": token,
             "upstream_events": events}, indent=2))
         print("DP5 GUEST OUTBOUND ROUTED USB IP DNS TCP PASS", flush=True)
     finally:

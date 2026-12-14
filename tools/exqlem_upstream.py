@@ -86,11 +86,17 @@ def serve(token):
             self.connection.settimeout(12)
             if self.client_address[0] != GUEST:
                 return
-            if self.rfile.readline(128).strip() != token.encode():
+            request = self.rfile.readline(128).strip()
+            if request == token.encode():
+                kind, answer = "tcp", "DP5 TCP "
+            elif request == ("TELNET-" + token).encode():
+                kind, answer = "telnet", "DP5 TELNET "
+            else:
                 return
-            self.wfile.write(("DP5 TCP " + token + "\n").encode())
+            self.wfile.write((answer + token + "\r\n" if kind == "telnet"
+                              else answer + token + "\n").encode())
             self.wfile.flush()
-            emit("tcp", peer=self.client_address[0], token=token)
+            emit(kind, peer=self.client_address[0], token=token)
 
     with socketserver.UDPServer((ADDRESS, 53), DNS) as dns, \
          http.server.HTTPServer((ADDRESS, 8081), HTTP) as http, \

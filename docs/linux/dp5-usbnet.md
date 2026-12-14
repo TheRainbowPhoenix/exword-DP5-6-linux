@@ -89,7 +89,7 @@ second namespace connected to the USB router through a veth pair.
 endpoint 198.18.0.2 serves a nonce-specific DNS A record, HTTP resource
 and TCP challenge. The guest commands run via the already proven
 remote shell and require gateway ping, routed ping, nslookup using
-resolv.conf, ping by hostname, wget and nc. The upstream server logs
+resolv.conf, ping by hostname, wget, nc and an actual outbound BusyBox telnet client. The upstream server logs
 must independently identify the real 192.168.77.2 source and random
 token. No host proxy, public Internet, NAT or QEMU netdev is used in
 CI. Routing is enabled only in the temporary router namespace; both

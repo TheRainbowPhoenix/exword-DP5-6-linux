@@ -24,4 +24,12 @@ echo "$response"
 response=$(echo "$token" | timeout 15 nc -w 8 "$name" 2324)
 echo "$response"
 [ "$response" = "DP5 TCP $token" ]
+# BusyBox telnet returns failure when the peer closes normally. Keep
+# stdin open briefly and require the unique server response independently.
+response=$( (echo "TELNET-$token"; sleep 3) | timeout 15 telnet "$name" 2324 2>&1) || :
+echo "$response"
+case "$response" in
+    *"DP5 TELNET $token"*) ;;
+    *) exit 1 ;;
+esac
 echo "DP5 OUTBOUND PASS"

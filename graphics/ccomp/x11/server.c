@@ -285,6 +285,7 @@ static int open_socket(int display)
     int fd=socket(AF_UNIX,SOCK_STREAM|SOCK_NONBLOCK|SOCK_CLOEXEC,0);
     if(fd<0)return -1;
     if(bind(fd,(void*)&a,sizeof a)){close(fd);return -1;}
+    if(chmod(socket_path,0600)){close(fd);unlink(socket_path);return -1;}
     socket_bound=1;
     if(chmod(socket_path,0600)||listen(fd,MAX_CLIENTS)){close(fd);return -1;}
     return fd;

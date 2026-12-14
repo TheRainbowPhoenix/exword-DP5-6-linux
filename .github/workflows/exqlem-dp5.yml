@@ -272,6 +272,7 @@ jobs:
             build/linux/out-dp5-storage/dp5-initramfs.list
             build/linux/out-dp5-storage/storage-init
             build/linux/x11-dp5/*.elf.txt
+            build/linux/x11-dp5/*.sym.txt
             build/linux/busybox-dp5/busybox.config
             build/linux/out-dp5-storage/storage/
             build/linux/out-dp5-storage/sd.img

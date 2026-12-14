@@ -295,3 +295,17 @@ status after the session. All storage kernels log user SIGSEGV, SIGILL
 and page-fault OOM with PC/PR/address; retain unstripped application
 symbol maps for further debugging. CATWM logs startup stages and guards
 failed keyboard-map allocation; integer tile ratio avoids SH soft float.
+
+A local ExQlem GDB-stub replay of the exact 4 MiB CI artifact reproduced
+CATWM SIGSEGV at PC 0x432024 (shared CCAPPS ELF), fault address 0x1c,
+r10=0. The surrounding native code calls SH getpeername/getsockname
+(syscalls 346/345), identifying libxcb's credential discovery path.
+This is not a kernel OOM kill. The target Xlib now supplies explicit
+empty authorization only for the owner-only local :0 Unix socket and
+XAUTHORITY=/dev/null with DP5_X11_LOCAL_NOAUTH=1. Remote displays and
+explicit XSetAuthorization continue using normal authentication.
+Also guard Xlib cleanup after a failed private connection allocation,
+use 2 KiB Xlib output buffers and request smaller libxcb queues when
+supported by its configure, and retain native nm maps before stripping.
+This avoids the observed failing path; it is not proof of the underlying
+register/pointer failure or of a full 4 MiB desktop.

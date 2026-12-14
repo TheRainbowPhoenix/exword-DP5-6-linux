@@ -132,7 +132,17 @@ else
     pkg-config --modversion xcb-proto
     pkg libXau-1.0.12
     pkg libXdmcp-1.1.5
-    pkg libxcb-1.17.0 --with-doxygen=no PYTHON=python3
+    # libxcb's default 16 KiB queue is disproportionate for core X11.
+    xcbargs=()
+    if "$out/deps/libxcb-1.17.0/configure" --help | grep -q -- '--with-queue-size'; then
+        xcbargs=(--with-queue-size=4096)
+    fi
+    pkg libxcb-1.17.0 --with-doxygen=no PYTHON=python3 "${xcbargs[@]}"
+    # The server listens only on our owner-only local Unix socket.
+    # Avoid Xau/peer-address credential discovery ONLY for the explicitly
+    # configured :0 session with XAUTHORITY=/dev/null. Normal X11 clients
+    # connecting elsewhere retain the original authentication behavior.
+    python3 "$src/patch-xlib-local.py" "$out/deps/libX11-1.8.12"
     pkg libX11-1.8.12 --disable-loadable-i18n --disable-loadable-xcursor --disable-xkb --enable-xlocale --disable-xcms --disable-specs --disable-xf86bigfont
     proto="$prefix/include"
     cmake_args=(-DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=sh4 -DCMAKE_C_COMPILER="$cc" -DCMAKE_AR="$AR" -DCMAKE_RANLIB="$RANLIB")
@@ -167,6 +177,7 @@ python3 "$src/patch-st.py" "$out/st-src"
 for n in catwm st xprobe; do ln -sf ccapps "$out/$n"; done
 if [ "$1" != --host-only ]; then
     for n in ccomp-x11 ccapps; do
+        "${cc%gcc}nm" -n "$out/$n" > "$out/$n.sym.txt"
         "$STRIP" -s "$out/$n"
         "${cc%gcc}readelf" -h -l "$out/$n" > "$out/$n.elf.txt"
         grep -q 'big endian' "$out/$n.elf.txt"

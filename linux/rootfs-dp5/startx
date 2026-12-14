@@ -20,6 +20,7 @@ DP5_X11_LEAN=0
 read -r cmdline </proc/cmdline
 case " $cmdline " in *" dp5.lowram=1 "*) DP5_X11_LEAN=1 ;; esac
 export DP5_X11_LEAN
+export DP5_X11_LOCAL_NOAUTH=1 XLIBBUFFERSIZE=2
 rm -f /tmp/server.log /tmp/catwm.log /tmp/st.log /tmp/vi.log /tmp/x11-vi.pid /tmp/ccomp-probe-ok /tmp/ccomp-probe.txt /tmp/x11-vi-result /tmp/x11-memory.txt /tmp/.X11-unix/X0
 echo "X11 START SERVER"
 head -n 5 /proc/meminfo

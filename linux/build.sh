@@ -291,6 +291,10 @@ EOF
         }
         echo 'CONFIG_SH_DP5_EXQLEM=y' >> "$OUT/kbuild/.config"
     fi
+    # Lowram must unpack the tiny uncompressed root before device initcalls.
+    if [ "$BOARD" = dp5 ] && [ "${DP5_X11:-0}" = 1 ] && [ "$DP5_X11_RAM" = 4 ]; then
+        DP5_CMDLINE="${DP5_CMDLINE:-console=ttyDP0 rdinit=/init dp5.x11=1 dp5.sd=1 dp5.apps=/dev/dp5sd1} initramfs_async=0"
+    fi
     # DP5: ローダはコマンドラインを渡さない。DP5_CMDLINE="dp5keys.init=1" のように渡すと、カーネルに内蔵する(CMDLINE_EXTEND)。DP10 には影響しない
     if [ "$BOARD" = dp5 ] && [ -n "${DP5_CMDLINE:-}" ]; then
         sed -i -e '/^CONFIG_CMDLINE_FROM_BOOTLOADER=/d' "$OUT/kbuild/.config"
@@ -304,6 +308,8 @@ EOF
         grep -Fx "CONFIG_MEMORY_SIZE=$x11_ram" "$OUT/kbuild/.config"
         if [ "$DP5_X11_RAM" = 4 ]; then
             grep -Fx CONFIG_SH_DP5_LOWRAM=y "$OUT/kbuild/.config"
+            grep -Fx CONFIG_INITRAMFS_COMPRESSION_NONE=y "$OUT/kbuild/.config"
+            ! grep -Fx CONFIG_RD_XZ=y "$OUT/kbuild/.config" || exit 1
             ! grep -Fx CONFIG_PERF_EVENTS=y "$OUT/kbuild/.config" || exit 1
             grep -Fx CONFIG_4KSTACKS=y "$OUT/kbuild/.config"
             grep -Fx CONFIG_SCHED_STACK_END_CHECK=y "$OUT/kbuild/.config"

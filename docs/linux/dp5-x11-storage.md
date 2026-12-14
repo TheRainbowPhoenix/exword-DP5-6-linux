@@ -231,3 +231,13 @@ real USB descriptors and Linux host cdc_ether, ping and HTTP nonce, then
 stops its temporary HTTP server and pings again while X11 is active.
 6 MiB network is a fallback comparison; 6/8 MiB offline remain regressions.
 Neither the new 4 MiB network target nor physical USB is yet verified.
+
+The previous 4 MiB config also compressed the inner initramfs with XZ:
+Linux 6.18.65 scripts/Makefile.lib uses --lzma2=dict=1MiB and the
+streaming initramfs decoder uses XZ_DYNALLOC. Its asynchronous unpack
+can overlap device initialization; a 1 MiB working dictionary is far
+too large here. Use uncompressed built-in cpio with no RD_XZ and
+initramfs_async=0 for lowram, keeping the outer kernel zImage XZ.
+This removes the potential second 1 MiB decoder allocation, at the
+cost of a slightly larger expanded init section. Actual savings and
+the networked 4 MiB desktop remain to be measured.

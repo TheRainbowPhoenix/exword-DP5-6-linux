@@ -36,3 +36,10 @@ CONFIG_PARTITION_ADVANCED=y
 # CONFIG_ETHTOOL_NETLINK is not set
 CONFIG_POSIX_TIMERS=y
 CONFIG_COMPAT_32BIT_TIME=y
+
+# The outer zImage is already XZ compressed. The inner cpio is tiny.
+# Avoid a SECOND XZ decompressor with a 1 MiB dictionary during initcalls.
+# CONFIG_INITRAMFS_COMPRESSION_XZ is not set
+CONFIG_INITRAMFS_COMPRESSION_NONE=y
+# CONFIG_RD_XZ is not set
+# CONFIG_INITRAMFS_PRESERVE_MTIME is not set

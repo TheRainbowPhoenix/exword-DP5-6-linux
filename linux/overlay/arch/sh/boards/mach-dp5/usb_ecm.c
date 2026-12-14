@@ -9,6 +9,7 @@
 #include <linux/init.h>
 #include <linux/capability.h>
 #include <linux/miscdevice.h>
+#include <linux/fs.h>
 #include <linux/mutex.h>
 #include <linux/io.h>
 #include <linux/netdevice.h>
@@ -449,7 +450,6 @@ static int usb_ctl_open(struct inode *inode, struct file *file)
 }
 static const struct file_operations usb_ctl_ops = {
 	.open = usb_ctl_open,
-	.llseek = no_llseek,
 };
 static struct miscdevice usb_ctl = {
 	.minor = MISC_DYNAMIC_MINOR,

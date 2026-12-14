@@ -10,6 +10,7 @@
 #include <linux/init.h>
 #include <linux/capability.h>
 #include <linux/miscdevice.h>
+#include <linux/fs.h>
 #include <linux/mutex.h>
 #include <linux/io.h>
 #include <linux/kernel.h>
@@ -350,7 +351,6 @@ static int sd_ctl_open(struct inode *inode, struct file *file)
 }
 static const struct file_operations sd_ctl_ops = {
     .open = sd_ctl_open,
-    .llseek = no_llseek,
 };
 static struct miscdevice sd_ctl = {
     .minor = MISC_DYNAMIC_MINOR,

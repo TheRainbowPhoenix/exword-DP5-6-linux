@@ -1,6 +1,12 @@
 #!/bin/sh
 export TERM=vt100
 printf 'DP5 vi demo\n' >/tmp/x11-vi.txt
+# Low RAM: replace the wrapper with vi, rather than retaining an idle ash.
+# The same PID is the real editor after exec.
+if [ "${DP5_X11_LEAN:-0}" = 1 ]; then
+    echo "$$" >/tmp/x11-vi.pid
+    exec /bin/vi /tmp/x11-vi.txt
+fi
 # Record the real vi PID without relying on multicall executable comm.
 exec 3<&0
 /bin/vi /tmp/x11-vi.txt <&3 & vipid=$!

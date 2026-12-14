@@ -286,3 +286,12 @@ OOM kill (which would return 137). Use the same lean kernel on 6 MiB net,
 disable unused PTP and core dumps, limit speculative SD readahead to four
 pages, and preserve TCP/UDP and the real full desktop test. The 6/8 MiB
 offline baseline profiles remain unchanged except for the proof query.
+
+Lean X11 startup now replaces the console shell with startx in CI and
+execs vi in its PTY child, eliminating two resident shell instances.
+The same native CATWM/two-st geometry, input and exact vi file proof are
+still required. The supervisor checks vi's completed file and child
+status after the session. All storage kernels log user SIGSEGV, SIGILL
+and page-fault OOM with PC/PR/address; retain unstripped application
+symbol maps for further debugging. CATWM logs startup stages and guards
+failed keyboard-map allocation; integer tile ratio avoids SH soft float.

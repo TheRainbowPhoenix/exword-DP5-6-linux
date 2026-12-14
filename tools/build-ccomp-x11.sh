@@ -55,6 +55,15 @@ s=s[:a]+'''unsigned long getcolor(const char* color) {
         return rgb;
     fprintf(stderr, "Unsupported root visual\\n"); exit(1);
 }'''+s[b:]
+# Report the exact startup stage, and never dereference a failed keymap allocation.
+needle="KeySym *keysym = XGetKeyboardMapping(dis, ke.keycode, 1, &keysym_return);"
+assert needle in s
+s=s.replace(needle,needle+'\n    if (!keysym || keysym_return < 1) { if (keysym) XFree(keysym); return; }')
+# Use integer master ratio: no float emulation on SH7305.
+s=s.replace("master_size = sw*MASTER_SIZE;", "master_size = sw*58/100;")
+s=s.replace("    // Open display   ", "    fputs(\"CATWM OPEN\\n\", stderr);\n    // Open display   ")
+s=s.replace("    // Setup env", "    fputs(\"CATWM SETUP\\n\", stderr);\n    // Setup env")
+s=s.replace("    // Shortcuts", "    fputs(\"CATWM GRAB KEYS\\n\", stderr);\n    // Shortcuts")
 s=s.replace("keys[i].function(keys[i].arg);\n        }\n    }\n}", "keys[i].function(keys[i].arg);\n        }\n    }\n    XFree(keysym);\n}",1)
 needle="XSelectInput(dis,root,SubstructureNotifyMask|SubstructureRedirectMask);"
 assert needle in s

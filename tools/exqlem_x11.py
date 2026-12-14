@@ -17,7 +17,10 @@ def wait_damage(qmp, out, name, before, minimum_y=0, timeout=30):
 
 
 def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8,network_probe=None):
-    for k in "startx":qmp.press(k,.22)
+    # Replacing the interactive ash frees its stack, page tables and heap.
+    # PID 1 already respawns the console shell when startx exits.
+    command = "exec startx" if ram_mib == 4 or network_probe is not None else "startx"
+    for k in command:qmp.press("f12" if k == " " else k,.22)
     qmp.press("ret",.3)
     # XQueryTree and XGetInputFocus from a real client prove two tiles.
     # Pixel colors alone are not a reliable readiness predicate.

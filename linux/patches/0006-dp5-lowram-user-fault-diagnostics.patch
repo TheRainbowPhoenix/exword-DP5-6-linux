@@ -1,0 +1,69 @@
+--- a/arch/sh/mm/fault.c
++++ b/arch/sh/mm/fault.c
+@@ -251,7 +251,11 @@
+ 		 */
+ 		local_irq_enable();
+ 
+-		force_sig_info_fault(SIGSEGV, si_code, address);
++		if (IS_ENABLED(CONFIG_SH_DP5_STORAGE))
++			pr_warn("dp5: SIGSEGV %s[%d] pc=%08lx pr=%08lx addr=%08lx code=%d\n",
++				current->comm, task_pid_nr(current), regs->pc, regs->pr,
++				address, si_code);
++		force_sig_info_fault(SIGSEGV, si_code, address);
+ 
+ 		return;
+ 	}
+@@ -342,7 +346,10 @@
+ 		 * userspace (which will retry the fault, or kill us if we got
+ 		 * oom-killed):
+ 		 */
+-		pagefault_out_of_memory();
++		if (IS_ENABLED(CONFIG_SH_DP5_STORAGE))
++			pr_warn("dp5: pagefault OOM %s[%d] pc=%08lx addr=%08lx\n",
++				current->comm, task_pid_nr(current), regs->pc, address);
++		pagefault_out_of_memory();
+ 	} else {
+ 		if (fault & VM_FAULT_SIGBUS)
+ 			do_sigbus(regs, error_code, address);
+--- a/arch/sh/kernel/traps_32.c
++++ b/arch/sh/kernel/traps_32.c
+@@ -644,10 +644,17 @@
+ 	}
+ #endif
+ 
+-	error_code = lookup_exception_vector();
+-
+-	local_irq_enable();
+-	force_sig(SIGILL);
++	error_code = lookup_exception_vector();
++
++	local_irq_enable();
++	if (IS_ENABLED(CONFIG_SH_DP5_STORAGE) && user_mode(regs)) {
++		u16 opcode = 0;
++		int rc = get_user(opcode, (u16 __user *)regs->pc);
++		pr_warn("dp5: SIGILL %s[%d] pc=%08lx pr=%08lx insn=%04x read=%d\n",
++			current->comm, task_pid_nr(current), regs->pc, regs->pr,
++			(unsigned int)opcode, rc);
++	}
++	force_sig(SIGILL);
+ 	die_if_no_fixup("reserved instruction", regs, error_code);
+ }
+ 
+@@ -718,10 +725,13 @@
+ 	/* not a FPU inst. */
+ #endif
+ 
+-	inst = lookup_exception_vector();
+-
+-	local_irq_enable();
+-	force_sig(SIGILL);
++	inst = lookup_exception_vector();
++
++	local_irq_enable();
++	if (IS_ENABLED(CONFIG_SH_DP5_STORAGE) && user_mode(regs))
++		pr_warn("dp5: SIGILL slot %s[%d] pc=%08lx pr=%08lx\n",
++			current->comm, task_pid_nr(current), regs->pc, regs->pr);
++	force_sig(SIGILL);
+ 	die_if_no_fixup("illegal slot instruction", regs, inst);
+ }
+ 

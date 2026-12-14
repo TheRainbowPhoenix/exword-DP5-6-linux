@@ -299,7 +299,7 @@ EOF
     fi
     # Lowram must unpack the tiny uncompressed root before device initcalls.
     if [ "$BOARD" = dp5 ] && [ "${DP5_X11:-0}" = 1 ] && [ "$DP5_LEAN_KERNEL" = 1 ]; then
-        DP5_CMDLINE="${DP5_CMDLINE:-console=ttyDP0 rdinit=/init dp5.x11=1 dp5.sd=1 dp5.apps=/dev/dp5sd1} initramfs_async=0"
+        DP5_CMDLINE="${DP5_CMDLINE:-console=ttyDP0 rdinit=/init dp5.x11=1 dp5.sd=1 dp5.apps=/dev/dp5sd1} initramfs_async=0 dp5.lowram=1"
     fi
     # DP5: ローダはコマンドラインを渡さない。DP5_CMDLINE="dp5keys.init=1" のように渡すと、カーネルに内蔵する(CMDLINE_EXTEND)。DP10 には影響しない
     if [ "$BOARD" = dp5 ] && [ -n "${DP5_CMDLINE:-}" ]; then

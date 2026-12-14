@@ -22,6 +22,7 @@ mkdir -p "$out/tinyx-src"
 git -C "$tiny" archive HEAD | tar -xf - -C "$out/tinyx-src"
 tiny="$out/tinyx-src"
 python3 "$src/patch-tinyx.py" "$tiny"
+python3 "$src/trim-fixed-font.py" "$tiny"
 # CATWM upstream source stays pinned. Small target configuration only:
 # smaller borders/gaps, integer master ratio, a local terminal command.
 mkdir -p "$out/catwm-src"

@@ -39,7 +39,10 @@ done
 echo "X11 SERVER READY"
 catwm >/tmp/catwm.log 2>&1 & wm=$!
 n=0
-while [ "$(cat /tmp/catwm.log)" != "CATWM READY" ]; do
+while :; do
+    ready=
+    if [ -r /tmp/catwm.log ]; then read -r ready </tmp/catwm.log || :; fi
+    [ "$ready" != "CATWM READY" ] || break
     kill -0 "$wm" 2>/dev/null || fail "window manager exited"
     n=$((n+1)); [ "$n" -lt 30 ] || fail "window manager timeout"
     sleep 1
@@ -61,19 +64,8 @@ echo ok > /tmp/ccomp-probe-ok
 cat /tmp/ccomp-probe.txt
 echo "X11 DESKTOP READY"
 pids="server:$server wm:$wm st-shell:$term st-vi:$editor"
-# Identify vi by executable invocation name, not server ELF basename.
-for p in /proc/[0-9]*/comm; do
-    # A symlink-executed BusyBox applet can be named busybox.bin by the
-    # kernel. Its argv[0] in /proc/PID/cmdline still identifies vi.
-    pid="${p#/proc/}"; pid="${pid%/comm}"
-    read -r name < "$p" 2>/dev/null || continue
-    case "$name" in
-        vi) pids="$pids vi:$pid";;
-        busybox.bin|BUSYBOX.BIN|busybox)
-            # The vi wrapper records its child PID below.
-            :;;
-    esac
-done
+# The editor wrapper records the actual vi PID (BusyBox executable name
+# need not match the applet). Avoid a process scan and duplicate samples.
 if [ -r /tmp/x11-vi.pid ]; then
     read -r vipid < /tmp/x11-vi.pid
     pids="$pids vi:$vipid"

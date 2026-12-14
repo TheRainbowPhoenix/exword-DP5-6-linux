@@ -219,6 +219,7 @@ jobs:
           mmd -i "$out/fat.img" ::DP5X11
           mcopy -i "$out/fat.img" "$out/storage/DP5X11/"* ::DP5X11/
           python3 tools/mk_dp5_sd_fixture.py "$out/fat.img" "$out/sd.img"
+          python3 tools/dp5_sd_inspect.py "$out/sd.img" | tee "$out/sd-expected.json"
           mdir -i "$out/sd.img@@1048576" ::DP5X11
           mkdir -p "$out/sd-check"
           for f in BUSYBOX.BIN CCSERVER.BIN CCAPPS.BIN; do
@@ -247,6 +248,7 @@ jobs:
             build/linux/busybox-dp5/busybox.config
             build/linux/out-dp5-storage/storage/
             build/linux/out-dp5-storage/sd.img
+            build/linux/out-dp5-storage/sd-expected.json
             build/package-storage/
           include-hidden-files: true
           if-no-files-found: warn

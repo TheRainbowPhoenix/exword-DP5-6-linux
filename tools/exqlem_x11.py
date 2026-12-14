@@ -70,6 +70,8 @@ def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8):
     totals=dict((k,int(v)) for k,v in re.findall(r"(MemTotal|MemFree|MemAvailable|SwapTotal):\s+(\d+) kB",startmem+"\n"+text))
     assert 0<totals.get("MemTotal",0)<=ram_mib*1024, totals
     assert totals.get("SwapTotal")==0, totals
+    assert "X11 RGB565 ROOT PASS" in startmem+"\n"+text
+    assert "X11 LATIN1 FONT PASS" in startmem+"\n"+text
     (out/"x11-verified.json").write_text(json.dumps({
         "ram_budget_mib":ram_mib,"system_memory_kib":totals,
         "server":"native TinyX","window_manager":"CATWM","terminal":"upstream pre-Xft st",

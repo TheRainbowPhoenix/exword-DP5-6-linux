@@ -16,6 +16,14 @@ int main(void)
         fprintf(stderr,"X11 root is not RGB565\n"); XCloseDisplay(d); return 7;
     }
     puts("X11 RGB565 ROOT PASS");
+    XFontStruct *fixed=XLoadQueryFont(d,"fixed");
+    if(!fixed || fixed->min_byte1!=0 || fixed->max_byte1!=0 || fixed->max_char_or_byte2>255) {
+        fputs("X11 fixed font is not bounded to Latin-1\n",stderr);
+        if(fixed)XFreeFont(d,fixed);
+        XCloseDisplay(d);return 8;
+    }
+    XFreeFont(d,fixed);
+    puts("X11 LATIN1 FONT PASS");
     Window root=RootWindow(d,s),rr,p,*children=NULL;
     unsigned n=0;XWindowAttributes a[2];int found=0; Window focus; int revert; Window editor=0;
     if(sw!=528||sh!=320||!XQueryTree(d,root,&rr,&p,&children,&n))return 2;

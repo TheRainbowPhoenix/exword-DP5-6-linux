@@ -1,7 +1,7 @@
 # Eight-MiB storage-backed X11
 
-All X11 builds on this branch now require 8 MiB RAM. No embedded X11 or
-14 MiB profile is built. The stock loader's physical staging limit is
+All X11 builds now use either the 8 MiB hardware limit (default) or the
+6 MiB stress profile. No embedded X11 or 14 MiB profile is built. The stock loader's physical staging limit is
 unchanged; ExQlem still has a separate staging area outside Linux RAM.
 
 ```sh
@@ -67,3 +67,31 @@ timed out at a fixed-pixel screenshot check, not a proven OOM. New CI
 requires a real RGB565 XQueryTree/focus geometry check, actual screenshots,
 vi save and client PSS; console startup stages and logs are retained on
 failure. SDHI test uses an MBR card image, not extra RAM backing the apps.
+
+## Six-MiB stress target
+
+Set `DP5_X11_RAM=6` for the same workload with two MiB excluded from
+Linux. The console framebuffer and DMA area move from 0x0c7a0000 to
+0x0c5a0000. CI validates kernel end, guest RAM configuration and no swap,
+and collects both runs independently. No claim of desktop fit until the
+real guest X11/vi tests pass. ExQlem's compressed staging area is separate;
+physical loader layout must still be checked in a non-ExQlem build.
+
+The default fixed X11 font now contains the existing Latin-1 subset only,
+reducing its 65536-slot encoding table to 256 slots, with the original
+6x13 glyphs and cursor retained. Full Unicode fixed-font coverage is
+intentionally unavailable in this low-memory profile. The host geometry
+probe checks the root format and fixed font bounds. Core XID masks are
+unchanged; the resource table is smaller. Kernel features not required
+for this workload (SysV IPC, swap, GPT, block schedulers) are disabled.
+CI requests a 16 KiB coherent pool rather than 128 KiB; the boot log is
+needed to verify the effective allocation.
+
+CI #49265170271 detected a native SDHC card and dp5sd1 but failed to find
+BUSYBOX.BIN after mounting. The retained FAT12 image independently contains
+all three files with byte-for-byte correct data. The new standard FAT16
+fixture has a correct MBR and hidden-sector count; ExQlem SD is explicitly
+read-only, and init prints raw VBR/root/package sector fingerprints and
+mounted directory names. CI extracts all package files from the partition
+and compares them before boot. Fail fast on storage-init failure. The
+actual cause of the earlier lookup failure is not established yet.

@@ -45,3 +45,8 @@ for call in [
     assert len(lines)==1, call
     s=s.replace(lines[0], "    /* DP5: omit "+call+" */")
 f.write_text(s)
+
+# Five simultaneous peers plus server/probe headroom; keep protocol XID bits.
+patch("include/misc.h", [("#define MAXCLIENTS\t256","#define MAXCLIENTS\t16",1)])
+patch("dix/resource.c", [("#define INITBUCKETS 64","#define INITBUCKETS 16",1),
+                         ("#define INITHASHSIZE 6","#define INITHASHSIZE 4",1)])

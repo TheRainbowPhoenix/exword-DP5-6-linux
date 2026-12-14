@@ -358,6 +358,10 @@ def boot(args):
             import shutil
             card = work / "sd.img"
             shutil.copyfile(sd_image.resolve(),card)
+            from dp5_sd_inspect import inspect
+            expected_sd=inspect(card.read_bytes())
+            (out/"sd-expected.json").write_text(json.dumps(expected_sd,indent=2))
+            print("SD expected:",json.dumps(expected_sd),flush=True)
             cmd[2] += f",sd={card},sd-ro=on"
         fixture = getattr(args, "fugue_fixture", None)
         if fixture:
@@ -404,8 +408,23 @@ def boot(args):
                     return
                 # Not enough to see the D01 loader or a PC in the kernel.
                 # Require the marker emitted by a real BusyBox shell in /init.
-                wait_console(qmp, out, glyphs, userspace_ready,
+                boot_text=wait_console(qmp, out, glyphs, userspace_ready,
                              "linux-userspace", 360)
+                if sd_image:
+                    # The early console contains the raw partition fingerprints.
+                    # If scrolling hides them, require the exact byte count from
+                    # the mounted file and preserve the independent host manifest.
+                    for prefix,key in (("SD BPB hash=","bpb_hash"),):
+                        if prefix in boot_text:
+                            assert prefix+expected_sd[key] in boot_text,boot_text
+                    for label in ("ROOT","APPS"):
+                        import re
+                        match=re.search(r"SD "+label+r" lba=(\d+) hash=([0-9a-f]{8})",boot_text)
+                        if match:
+                            assert int(match[1])==expected_sd[label.lower()+"_lba"]
+                            assert match[2]==expected_sd[label.lower()+"_hash"]
+                    if "DP5 BUSYBOX bytes=" in boot_text:
+                        assert "DP5 BUSYBOX bytes="+str(expected_sd["files"]["BUSYBOX.BIN"]) in boot_text
                 (out / "linux-boot.json").write_text(json.dumps({
                     "boot": "stock ROM Library -> DP5LP -> Linux -> BusyBox",
                     "machine": "sh4a_nofpueb",

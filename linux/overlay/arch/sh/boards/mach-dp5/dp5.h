@@ -36,6 +36,9 @@
 #define DP5_TEXT_BYTES (DP5_TEXT_HEADER_BYTES + (DP5_LCD_W / 8) * (DP5_LCD_H / 8))
 #define DP5_VRAM_RESERVE ALIGN(DP5_TEXT_BYTES, PAGE_SIZE)
 void dp5_console_raster_row(unsigned int row);
+void dp5_console_mark_row(unsigned int row);
+bool dp5_console_take_row(unsigned int row);
+void dp5_console_invalidate(void);
 #else
 #define DP5_VRAM_RESERVE	ALIGN(DP5_VRAM_BYTES, PAGE_SIZE)
 #endif

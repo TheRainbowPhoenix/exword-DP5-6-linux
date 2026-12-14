@@ -135,3 +135,7 @@ checks the actual LCD screenshots. The 6 MiB test holds keys longer and
 waits for visible damage without retrying toggle keys or relaxing file proof.
 Hardware timings, actual reclaimed memory and full 6 MiB session remain to
 be measured in the new CI run. No additional frame buffer or swap is used.
+
+A 40-bit dirty-row bitmap avoids rasterising all 40 rows on ordinary console
+writes. Scrolling and graphics release invalidate the full text screen;
+failed DMA leaves the affected row pending for the next refresh.

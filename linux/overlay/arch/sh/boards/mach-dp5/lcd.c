@@ -122,6 +122,10 @@ void dp5_lcd_release(void)
 {
 	unsigned long flags;
 	raw_spin_lock_irqsave(&dp5_lcd_lock, flags);
+#ifdef CONFIG_SH_DP5_STORAGE
+	/* The panel contains X11 pixels; every text row must be restored. */
+	dp5_console_invalidate();
+#endif
 	WRITE_ONCE(graphics_owner, false);
 	raw_spin_unlock_irqrestore(&dp5_lcd_lock, flags);
 	dp5_lcd_refresh(0);
@@ -166,12 +170,18 @@ void dp5_lcd_refresh(unsigned int top)
 	/* Use precisely the same aligned fragment DMA operation as ccomp.
 	 * Explicit windows avoid relying on continuation of the LCD write
 	 * pointer across separate DMA transfers. */
+	if (bypass)
+		dp5_console_invalidate();
 	for (top = 0; top < DP5_LCD_H; top += 8) {
+		if (!dp5_console_take_row(top / 8))
+			continue;
 		dp5_console_raster_row(top / 8);
 		panel_window(0, top, DP5_LCD_W, 8);
 		panel_cmd(0x2c);
-		if (!dma_pixels(DP5_CCOMP_DMA_PHYS, DP5_LCD_W * 8))
+		if (!dma_pixels(DP5_CCOMP_DMA_PHYS, DP5_LCD_W * 8)) {
+			dp5_console_mark_row(top / 8);
 			break;
+		}
 	}
 #else
 	if (top >= DP5_LCD_H)

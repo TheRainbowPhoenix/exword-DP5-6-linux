@@ -18,6 +18,7 @@
  * Registered as a boot console in the board setup and as the real console (console_initcall);
  * the kernel drops the boot console when the real one is enabled.
  */
+#include <linux/bitmap.h>
 #include <linux/console.h>
 #include <linux/init.h>
 #include <linux/jiffies.h>
@@ -44,6 +45,21 @@ static bool wrapped;	/* the ring has gone round at least once */
 #ifdef CONFIG_SH_DP5_STORAGE
 /* One byte per visible cell, plus a versioned QMP signature.  The shared
  * DMA fragment is used only while the LCD lock excludes graphics. */
+static DECLARE_BITMAP(console_dirty_rows, ROWS);
+void dp5_console_mark_row(unsigned int row)
+{
+	set_bit(row, console_dirty_rows);
+}
+bool dp5_console_take_row(unsigned int row)
+{
+	return test_and_clear_bit(row, console_dirty_rows);
+}
+void dp5_console_invalidate(void)
+{
+	unsigned int row;
+	for (row = 0; row < ROWS; row++)
+		dp5_console_mark_row(row);
+}
 static volatile u8 *cells(void)
 {
 	return (volatile u8 *)(DP5_VRAM_P2 + DP5_TEXT_HEADER_BYTES);
@@ -53,10 +69,12 @@ static void clear_row(unsigned int row)
 	unsigned int x;
 	for (x = 0; x < COLS; x++)
 		cells()[row * COLS + x] = ' ';
+	dp5_console_mark_row(row);
 }
 static void draw_char(unsigned int col, unsigned int row, unsigned char ch)
 {
 	cells()[row * COLS + col] = (ch >= 0x20 && ch <= 0x7e) ? ch : '?';
+	dp5_console_mark_row(row);
 }
 static void scroll_up(void)
 {
@@ -64,6 +82,7 @@ static void scroll_up(void)
 	for (i = 0; i < (ROWS - 1) * COLS; i++)
 		cells()[i] = cells()[i + COLS];
 	clear_row(ROWS - 1);
+	dp5_console_invalidate();
 }
 void dp5_console_raster_row(unsigned int row)
 {

@@ -10,7 +10,7 @@ export PATH=/bin
 # Stage 1 is a static ramfs ELF: exec alone does not release its file pages.
 # Once the SD-backed PID 1 shell is running, it is no longer needed until
 # reboot (which recreates initramfs). Scope this to the 4 MiB profile.
-if [ "$" = 1 ] && [ "$0" = /init-stage2 ]; then
+if [ "$$" = 1 ] && [ "$0" = /init-stage2 ]; then
     read -r bootline </proc/cmdline
     case " $bootline " in
         *" dp5.inlineprobe=1 "*)

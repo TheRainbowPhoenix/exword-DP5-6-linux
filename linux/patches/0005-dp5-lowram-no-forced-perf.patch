@@ -1,14 +1,25 @@
 --- a/arch/sh/Kconfig
 +++ b/arch/sh/Kconfig
-@@ -69,7 +69,7 @@
+@@ -41,7 +41,7 @@
+ 	select HAVE_GUP_FAST if MMU
+ 	select HAVE_FUNCTION_GRAPH_TRACER
+ 	select HAVE_FUNCTION_TRACER
+-	select HAVE_HW_BREAKPOINT
++	select HAVE_HW_BREAKPOINT if !SH_DP5_LOWRAM
+ 	select HAVE_IOREMAP_PROT if MMU && !X2TLB
+ 	select HAVE_KERNEL_BZIP2
+ 	select HAVE_KERNEL_GZIP
+@@ -69,8 +69,8 @@
  	select OLD_SIGACTION
  	select OLD_SIGSUSPEND
  	select PCI_DOMAINS if PCI
 -	select PERF_EVENTS
+-	select PERF_USE_VMALLOC
 +	select PERF_EVENTS if !SH_DP5_LOWRAM
- 	select PERF_USE_VMALLOC
++	select PERF_USE_VMALLOC if !SH_DP5_LOWRAM
  	select RTC_LIB
  	select SPARSE_IRQ
+ 	select TRACE_IRQFLAGS_SUPPORT
 --- a/arch/sh/boards/Kconfig
 +++ b/arch/sh/boards/Kconfig
 @@ -1,7 +1,13 @@
@@ -25,3 +36,44 @@
  
  source "arch/sh/boards/mach-r2d/Kconfig"
  source "arch/sh/boards/mach-highlander/Kconfig"
+--- a/arch/sh/kernel/ptrace_32.c
++++ b/arch/sh/kernel/ptrace_32.c
+@@ -58,7 +58,8 @@
+ 	return 0;
+ }
+ 
+-void ptrace_triggered(struct perf_event *bp,
++#ifdef CONFIG_HAVE_HW_BREAKPOINT
++void ptrace_triggered(struct perf_event *bp,
+ 		      struct perf_sample_data *data, struct pt_regs *regs)
+ {
+ 	struct perf_event_attr attr;
+@@ -116,7 +117,12 @@
+ 	set_single_step(child, pc);
+ }
+ 
+-void user_disable_single_step(struct task_struct *child)
++#else
++/* arch_has_single_step() is false without the perf-backed UBC. */
++void user_enable_single_step(struct task_struct *child) { }
++#endif
++
++void user_disable_single_step(struct task_struct *child)
+ {
+ 	clear_tsk_thread_flag(child, TIF_SINGLESTEP);
+ }
+--- a/arch/sh/include/asm/ptrace.h
++++ b/arch/sh/include/asm/ptrace.h
+@@ -42,7 +42,11 @@
+ 	regs->regs[15] = val;
+ }
+ 
+-#define arch_has_single_step()	(1)
++#ifdef CONFIG_HAVE_HW_BREAKPOINT
++#define arch_has_single_step()	(1)
++#else
++#define arch_has_single_step()	(0)
++#endif
+ 
+ /*
+  * kprobe-based event tracer support

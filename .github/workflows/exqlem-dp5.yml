@@ -342,7 +342,7 @@ jobs:
           : "${rom:?ROM32A.BIN missing from stock fixture}"
           usbargs=()
           if [ "${{ matrix.net }}" = 1 ]; then
-            usbargs=(--usbip "$USBIP" --usb-tools artifacts/exqlem-src/exword/tools)
+            usbargs=(--usbip "$USBIP" --usb-tools artifacts/exqlem-usb-tools)
           fi
           python3 -u tools/exqlem_boot.py \
             --image "$EXQLEM_RUNTIME_IMAGE" \

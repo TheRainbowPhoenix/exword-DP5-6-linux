@@ -241,3 +241,18 @@ initramfs_async=0 for lowram, keeping the outer kernel zImage XZ.
 This removes the potential second 1 MiB decoder allocation, at the
 cost of a slightly larger expanded init section. Actual savings and
 the networked 4 MiB desktop remain to be measured.
+
+A diagnostic replay of CI 49321626137's *unchanged* 4 MiB offline kernel
+except for an inner XZ block dictionary header (1 MiB -> 128 KiB, header CRC
+recomputed, decompressed cpio identical, outer zImage length unchanged)
+booted to BusyBox with MemTotal=1932 KiB and MemAvailable=440 KiB; the
+full X11 session did not finish. This demonstrates the boot-time dictionary
+problem independently of the uncompressed-initramfs source changes.
+The first no-perf build found SH's UBC capability is tied to perf; lowram
+must disable HAVE_HW_BREAKPOINT and report arch_has_single_step() false
+instead of compiling the perf-dependent ptrace single-step functions.
+Normal ptrace remains, hardware single-step is not available in lowram.
+6 MiB network CI booted and passed the SD write test; its USB host helpers
+are extracted to artifacts/exqlem-usb-tools (not the older exqlem-src path).
+Its physical compressed kernel (1,335,328 bytes) exceeds the existing
+loader staging check; no loader safety boundary is relaxed.

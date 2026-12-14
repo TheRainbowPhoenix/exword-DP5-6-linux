@@ -311,6 +311,7 @@ EOF
             grep -Fx CONFIG_INITRAMFS_COMPRESSION_NONE=y "$OUT/kbuild/.config"
             ! grep -Fx CONFIG_RD_XZ=y "$OUT/kbuild/.config" || exit 1
             ! grep -Fx CONFIG_PERF_EVENTS=y "$OUT/kbuild/.config" || exit 1
+            ! grep -Fx CONFIG_HAVE_HW_BREAKPOINT=y "$OUT/kbuild/.config" || exit 1
             grep -Fx CONFIG_4KSTACKS=y "$OUT/kbuild/.config"
             grep -Fx CONFIG_SCHED_STACK_END_CHECK=y "$OUT/kbuild/.config"
             ! grep -Fx CONFIG_EFI_PARTITION=y "$OUT/kbuild/.config"

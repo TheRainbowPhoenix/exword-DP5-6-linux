@@ -1,0 +1,53 @@
+#!/bin/sh
+# Foreground server keeps the console controlling tty. Independent X clients
+# run in the background and connect via the local Unix socket only.
+set -e
+mkdir -p /dev/pts /tmp
+if [ ! -e /dev/pts/ptmx ]; then
+    mount -t devpts -o mode=620,ptmxmode=0666 devpts /dev/pts
+fi
+export DISPLAY=:0
+export XAUTHORITY=/dev/null
+export HOME=/tmp
+export PATH=/bin
+rm -f /tmp/ccomp-probe-ok /tmp/ccomp-probe.txt
+(
+    wm= term= info=
+    trap 'for p in $info $term $wm; do kill "$p" 2>/dev/null || :; done' EXIT
+    trap 'exit 0' TERM INT HUP
+    n=0
+    while [ ! -S /tmp/.X11-unix/X0 ]; do
+        n=$((n+1)); [ "$n" -lt 30 ] || exit 1
+        sleep 1
+    done
+    catwm >/tmp/catwm.log 2>&1 & wm=$!
+    n=0
+    while [ "$(cat /tmp/catwm.log)" != "CATWM READY" ]; do
+        n=$((n+1)); [ "$n" -lt 30 ] || exit 1
+        kill -0 "$wm" || exit 1
+        sleep 1
+    done
+    cterm >/tmp/cterm.log 2>&1 & term=$!
+    sleep 1
+    cterm --info >/tmp/cinfo.log 2>&1 & info=$!
+    n=0
+    until xprobe >/tmp/ccomp-probe.txt 2>&1; do
+        n=$((n+1)); [ "$n" -lt 30 ] || exit 1
+        sleep 1
+    done
+    echo ok > /tmp/ccomp-probe-ok
+    wait
+) &
+worker=$!
+rc=0
+ccomp-x11 || rc=$?
+kill "$worker" 2>/dev/null || :
+wait "$worker" 2>/dev/null || :
+cat /tmp/catwm.log /tmp/cterm.log /tmp/cinfo.log /tmp/ccomp-probe.txt 2>/dev/null || :
+if [ "$rc" = 0 ] && [ -f /tmp/ccomp-probe-ok ]; then
+    echo "CCOMP X11 SESSION PASS"
+else
+    echo "CCOMP X11 SESSION FAILED"
+    rc=1
+fi
+exit "$rc"

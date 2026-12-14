@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# Build the embedded X server and unmodified-protocol CATWM/Xlib clients.
+set -euo pipefail
+top=$(cd "$(dirname "$0")/.." && pwd)
+cross=$1
+out=$(realpath -m "$2")
+src="$top/graphics/ccomp/x11"
+board="$top/linux/overlay/arch/sh/boards/mach-dp5"
+azur="$top/graphics/ccomp"
+sources="${CCOMP_X11_SOURCES:-$top/build/x11-src}"
+tiny="$sources/tinyx"
+wm="$sources/catwm"
+mkdir -p "$out"
+test "$(git -C "$tiny" rev-parse HEAD)" = db4a12b4d2ca65420432ad59f62200a42a4556e3
+test "$(git -C "$wm" rev-parse HEAD)" = 3b07872258a275fa013257b2c82206a6f4070e5e
+# CATWM upstream source stays pinned. Small target configuration only:
+# smaller borders/gaps, integer master ratio, a local terminal command.
+mkdir -p "$out/catwm-src"
+cp "$wm/catwm.c" "$wm/config.h" "$wm/LICENCE_DWM" "$out/catwm-src/"
+python3 - "$out/catwm-src" <<'PY'
+from pathlib import Path
+import sys
+p=Path(sys.argv[1])
+c=p/"config.h"
+s=c.read_text().replace("MASTER_SIZE     0.6","MASTER_SIZE     0.58")
+s=s.replace("BORDER_SIZE     5","BORDER_SIZE     2").replace("GAP_SIZE        5","GAP_SIZE        2")
+s=s.replace('"urxvt"','"cterm"')
+s=s.replace('"rgb:bc/57/66"','"#2bb8a3"').replace('"rgb:88/88/88"','"#557180"')
+c.write_text(s)
+c=p/"catwm.c"
+s=c.read_text()
+a=s.index("unsigned long getcolor(const char* color) {")
+b=s.index("\n}",a)+2
+s=s[:a]+'''unsigned long getcolor(const char* color) {
+    /* TinyX root is always 24-bit TrueColor; no color database required. */
+    return strtoul(color + 1, NULL, 16);
+}'''+s[b:]
+s=s.replace("keys[i].function(keys[i].arg);\n        }\n    }\n}", "keys[i].function(keys[i].arg);\n        }\n    }\n    XFree(keysym);\n}",1)
+needle="XSelectInput(dis,root,SubstructureNotifyMask|SubstructureRedirectMask);"
+assert needle in s
+s=s.replace(needle,needle+'\n    XSync(dis,False);\n    puts("CATWM READY"); fflush(stdout);')
+c.write_text(s)
+PY
+# Source archives pinned to Buildroot's verified X.Org tarball hashes.
+fetch() {
+    local group=$1 name=$2 digest=$3
+    mkdir -p "$out/downloads" "$out/deps"
+    if [ ! -f "$out/downloads/$name.tar.xz" ]; then
+        curl --fail --location --retry 3 "https://xorg.freedesktop.org/archive/individual/$group/$name.tar.xz" -o "$out/downloads/$name.tar.xz"
+    fi
+    echo "$digest  $out/downloads/$name.tar.xz" | sha256sum -c -
+    if [ ! -d "$out/deps/$name" ]; then tar -C "$out/deps" -xf "$out/downloads/$name.tar.xz"; fi
+}
+if [ "$cross" = --host-only ]; then
+    cc=cc
+    proto=/usr/include
+    cmake_args=()
+    client_cflags=()
+    client_libs=(-lX11)
+    link=()
+else
+    cross=$(realpath "$cross"gcc)
+    cc=$cross
+    trip=$("$cc" -dumpmachine)
+    prefix="$out/xlib"
+    mkdir -p "$prefix"
+    export CC="$cc" AR="${cc%gcc}ar" RANLIB="${cc%gcc}ranlib" STRIP="${cc%gcc}strip"
+    export CFLAGS="-Os -ffunction-sections -fdata-sections"
+    export CPPFLAGS="-I$prefix/include"
+    export LDFLAGS="-L$prefix/lib"
+    export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig:$prefix/share/pkgconfig"
+    export PKG_CONFIG_PATH=
+    # Configure the protocol/header packages first (no target executables).
+    fetch proto xorgproto-2025.1 56898c716c0578df8a2d828c9c3e5c528277705c0484381a81960fe1a67668e8
+    fetch lib xtrans-1.6.0 faafea166bf2451a173d9d593352940ec6404145c5d1da5c213423ce4d359e92
+    fetch proto xcb-proto-1.17.0 2c1bacd2110f4799f74de6ebb714b94cf6f80fb112316b1219480fd22562148c
+    fetch lib libXau-1.0.12 74d0e4dfa3d39ad8939e99bda37f5967aba528211076828464d2777d477fc0fb
+    fetch lib libXdmcp-1.1.5 d8a5222828c3adab70adf69a5583f1d32eb5ece04304f7f8392b6a353aa2228c
+    fetch lib libxcb-1.17.0 599ebf9996710fea71622e6e184f3a8ad5b43d0e5fa8c4e407123c88a59a6d55
+    fetch lib libX11-1.8.12 fa026f9bb0124f4d6c808f9aef4057aad65e7b35d8ff43951cef0abe06bb9a9a
+    pkg() {
+        local n=$1; shift
+        (
+            cd "$out/deps/$n"
+            ./configure --host="$trip" --prefix="$prefix" --disable-shared --enable-static "$@"
+            make -j"$(nproc)"
+            make install
+        ) > "$out/$n.log" 2>&1 || { tail -100 "$out/$n.log"; exit 1; }
+    }
+    pkg xorgproto-2025.1 --enable-legacy
+    pkg xtrans-1.6.0
+    (
+        cd "$out/deps/xcb-proto-1.17.0"
+        env -u CC -u CFLAGS -u CPPFLAGS -u LDFLAGS ./configure --prefix="$prefix" PYTHON=python3
+        make install
+    ) > "$out/xcb-proto.log" 2>&1 || { tail -100 "$out/xcb-proto.log"; exit 1; }
+    py=$(find "$prefix/lib" -type d -name xcbgen -print -quit)
+    test -n "$py"
+    export PYTHONPATH="$(dirname "$py")"
+    pkg libXau-1.0.12
+    pkg libXdmcp-1.1.5
+    pkg libxcb-1.17.0 --with-doxygen=no PYTHON=python3
+    pkg libX11-1.8.12 --disable-loadable-i18n --disable-loadable-xcursor --disable-xkb --disable-xlocale --disable-xcms --disable-specs --disable-xf86bigfont
+    proto="$prefix/include"
+    cmake_args=(-DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=sh4 -DCMAKE_C_COMPILER="$cc" -DCMAKE_AR="$AR" -DCMAKE_RANLIB="$RANLIB")
+    client_cflags=(-I"$prefix/include")
+    read -r -a client_libs <<< "$(pkg-config --static --libs x11)"
+    link=(-static -Wl,--gc-sections)
+fi
+cmake -S "$tiny" -B "$out/tinyx-build" -G Ninja \
+    -DCMAKE_BUILD_TYPE=MinSizeRel -DCMAKE_C_FLAGS="-Os -ffunction-sections -fdata-sections" \
+    -DTINYX_BUILD_TESTS=OFF -DTINYX_BUILD_HEADLESS_EMBEDDER=OFF \
+    -DTINYX_BUILD_WASM=OFF -DTINYX_XORGPROTO_INCLUDE_DIR="$proto" "${cmake_args[@]}" > "$out/tinyx-config.log" 2>&1 || { cat "$out/tinyx-config.log"; exit 1; }
+cmake --build "$out/tinyx-build" -j"$(nproc)" > "$out/tinyx-build.log" 2>&1 || { tail -120 "$out/tinyx-build.log"; exit 1; }
+lib=$(find "$out/tinyx-build" -name libtinyx.a -print -quit)
+test -s "$lib"
+"$cc" -std=gnu11 -Os -ffunction-sections -fdata-sections -I"$tiny/include" -I"$board" -I"$azur" -I"$src" \
+    "$src/server.c" "$azur/azrp.c" "$lib" -o "$out/ccomp-x11" "${link[@]}" -lm
+for client in cterm xprobe; do
+    "$cc" -std=gnu11 -Os -ffunction-sections -fdata-sections "${client_cflags[@]}" "$src/$client.c" \
+        -o "$out/$client" "${link[@]}" "${client_libs[@]}"
+done
+"$cc" -std=gnu11 -Os -ffunction-sections -fdata-sections "${client_cflags[@]}" "$out/catwm-src/catwm.c" \
+    -o "$out/catwm" "${link[@]}" "${client_libs[@]}"
+if [ "$1" != --host-only ]; then
+    for n in ccomp-x11 catwm cterm xprobe; do
+        "$STRIP" -s "$out/$n"
+        "${cc%gcc}readelf" -h -l "$out/$n" > "$out/$n.elf.txt"
+        grep -q 'big endian' "$out/$n.elf.txt"
+        grep -q SuperH "$out/$n.elf.txt"
+        ! grep -q INTERP "$out/$n.elf.txt"
+    done
+fi
+# Retain licenses and upstream revisions for redistribution.
+mkdir -p "$out/licenses"
+cp "$tiny/COPYING" "$out/licenses/TinyX-COPYING"
+cp "$tiny/LICENSE.md" "$out/licenses/TinyX-LICENSE.md"
+cp "$wm/LICENCE_DWM" "$out/licenses/CATWM-LICENCE_DWM"
+cp "$azur/LICENSE-Azur" "$out/licenses/Azur-MIT"
+if [ "$1" != --host-only ]; then
+    for dep in "$out"/deps/*; do
+        [ -d "$dep" ] || continue
+        mkdir -p "$out/licenses/$(basename "$dep")"
+        find "$dep" -maxdepth 1 -name 'COPYING*' -exec cp {} "$out/licenses/$(basename "$dep")/" \;
+    done
+fi
+wc -c "$out"/{ccomp-x11,catwm,cterm,xprobe}

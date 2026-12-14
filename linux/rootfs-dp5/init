@@ -13,8 +13,14 @@ uname -a
 # A positive marker from a real userspace shell, not from the loader/kernel.
 case "$(cat /proc/cmdline)" in
     *exqlem.test=1*)
-        if [ "$(uname -s)" = Linux ] && ls /bin/sh >/dev/null; then
+        # Check the real kernel UTS fields and executable shell. The tiny
+        # BusyBox must provide test/[; failure is explicit, never a fake pass.
+        echo "EXQLEM MACHINE $(uname -m)"
+        if [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = sh4a_nofpueb ] &&
+           [ -x /bin/sh ] && ls /bin/sh >/dev/null; then
             sh -c 'echo EXQLEM USERSPACE OK'
+        else
+            echo "EXQLEM USERSPACE CHECK FAILED"
         fi
         ;;
 esac

@@ -3,7 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 from exqlem_package import install, KEY1, KEY2
-from exqlem_boot import decode_vram, font_map, WIDTH, HEIGHT, MARKER
+from exqlem_boot import (decode_vram, font_map, WIDTH, HEIGHT, MARKER,
+                         MACHINE, userspace_ready, shell_command_completed)
 
 
 class TestInstalledLayout(unittest.TestCase):
@@ -43,6 +44,21 @@ class TestInstalledLayout(unittest.TestCase):
         self.assertIn(MARKER, decode_vram(raw, glyphs))
         raw[0:2] = b"\xf8\x00"
         self.assertNotIn(MARKER, decode_vram(raw, glyphs))
+
+    def test_userspace_requires_new_machine_and_marker(self):
+        old = "Run /init as init process\nsh4al-dspeb\n/init: line 16: [: not found\n# "
+        self.assertFalse(userspace_ready(old))
+        self.assertFalse(userspace_ready(MARKER + "\n# "))
+        self.assertFalse(userspace_ready(MACHINE + "\n" + MARKER))
+        good = MACHINE + "\n" + MARKER + "\n# "
+        self.assertTrue(userspace_ready(good))
+        self.assertTrue(userspace_ready(good + "[  255.030000] random: crng init done"))
+        self.assertFalse(userspace_ready(good + "\nEXQLEM USERSPACE CHECK FAILED"))
+
+    def test_shell_requires_echo_and_output(self):
+        self.assertFalse(shell_command_completed("# echo exqlem\n#"))
+        self.assertFalse(shell_command_completed("exqlem\n#"))
+        self.assertTrue(shell_command_completed("# echo exqlem\nexqlem\n#"))
 
     def test_truncated_vram_rejected(self):
         with self.assertRaises(ValueError):

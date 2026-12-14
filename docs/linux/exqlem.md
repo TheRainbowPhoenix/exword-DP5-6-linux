@@ -56,3 +56,17 @@ Replacing the release asset automatically selects a new cache key. The action
 checks the executable, plugin and QEMU data directory and runs `--version`
 before caching. The full boot job performs these checks before the Linux build;
 the pinned stock fixture is downloaded and verified independently.
+
+Run #4 proved the real stock Library add-in reaches Linux 6.18.65 and a
+BusyBox shell. Its automated assertion failed because the minimal BusyBox
+had neither the ash test builtin nor the bracket applet enabled. The init
+self-check now verifies real `uname -s`, `uname -m` and an executable shell.
+The emulator-specific kernel reports `sh4a_nofpueb` through UTS (not a
+compiler triple); it still uses the existing SH7305 DSP/no-FPU profile and
+Linux/musl ABI. The bare-metal compiler remains `sh4a_nofpueb-elf` and the
+Linux compiler remains `sh4aeb-buildroot-linux-musl`. CI requires the real
+userspace marker, machine name, and a shell prompt, then types and verifies
+a command. The boot milestone is saved separately even if keyboard testing
+fails. The installable DP5LP directory and raw/compressed Linux images,
+ELF, configuration, and symbols are uploaded before QEMU, independent of
+its exit status. These emulator packages must not be used on hardware.

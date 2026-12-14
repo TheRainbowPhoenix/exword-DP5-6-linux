@@ -25,6 +25,24 @@ LOADING = {
 WIDTH, HEIGHT = 528, 320
 VRAM = 0x0C200000
 MARKER = "EXQLEM USERSPACE OK"
+MACHINE = "EXQLEM MACHINE sh4a_nofpueb"
+COMMAND = "echo exqlem"
+
+
+def userspace_ready(text):
+    lines = [line.strip() for line in text.splitlines()]
+    # A printk can arrive after the prompt and occupy the same row.
+    # Require both real init checks plus the prompt, not just a kernel log.
+    return (MARKER in lines and MACHINE in lines and
+            any(re.match(r"^#(?:\s|$)", line) for line in lines) and
+            "EXQLEM USERSPACE CHECK FAILED" not in text and
+            "[: not found" not in text)
+
+
+def shell_command_completed(text):
+    lines = [line.strip() for line in text.splitlines()]
+    return any(line == "exqlem" for line in lines) and any(
+        COMMAND in line for line in lines)
 
 
 def digest(im, bounds):
@@ -224,6 +242,11 @@ def wait_console(qmp, out, glyphs, predicate, name, timeout):
         if text != last:
             print(f"{name} console:\n{text}", flush=True)
             last = text
+        if name == "linux-userspace" and ("EXQLEM USERSPACE CHECK FAILED" in text or
+                                          "[: not found" in text):
+            qmp.shot(out, "linux-init-failed")
+            (out / "linux-init-failed.txt").write_text(text)
+            raise RuntimeError("Linux reached /init but userspace self-check failed")
         if predicate(text):
             qmp.shot(out, name)
             (out / (name + ".txt")).write_text(text)
@@ -315,21 +338,25 @@ def boot(args):
                     return
                 # Not enough to see the D01 loader or a PC in the kernel.
                 # Require the marker emitted by a real BusyBox shell in /init.
-                wait_console(qmp, out, glyphs,
-                             lambda text: MARKER in text and any(
-                                 line.rstrip().endswith("#") for line in text.splitlines()),
+                wait_console(qmp, out, glyphs, userspace_ready,
                              "linux-userspace", 360)
+                (out / "linux-boot.json").write_text(json.dumps({
+                    "boot": "stock ROM Library -> DP5LP -> Linux -> BusyBox",
+                    "machine": "sh4a_nofpueb",
+                    "kernel_sha256": report["kernel_sha256"],
+                    "interactive_command": "pending"}, indent=2))
+                print("DP5 LINUX USERSPACE BOOT PASS", flush=True)
                 # Exercise the actual KEYSC -> tty -> BusyBox -> LCD path.
                 # AUDIO/F12 maps to space in this DP5 keyboard driver.
                 for key in ["e", "c", "h", "o", "f12", "e", "x", "q", "l", "e", "m", "ret"]:
                     qmp.press(key, .30)
-                wait_console(qmp, out, glyphs,
-                             lambda text: "exqlem" in [s.strip() for s in text.splitlines()],
+                wait_console(qmp, out, glyphs, shell_command_completed,
                              "linux-shell", 60)
                 (out / "verified.json").write_text(json.dumps({
                     "boot": "stock ROM Library -> DP5LP -> Linux -> BusyBox",
                     "kernel_sha256": report["kernel_sha256"],
-                    "interactive_command": "echo exqlem",
+                    "machine": "sh4a_nofpueb",
+                    "interactive_command": COMMAND,
                     "interactive_output": "exqlem"}, indent=2))
                 print("EXQLEM DP5 LINUX BOOT AND INTERACTIVE SHELL PASS", flush=True)
             finally:

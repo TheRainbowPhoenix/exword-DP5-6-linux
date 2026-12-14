@@ -119,15 +119,31 @@ jobs:
           cp build/exqlem-loader/dp5ld.d01 build/package/DP5LP/
           cp build/linux/out-dp5/zImage build/package/DP5LP/dp5kern.bin
           sha256sum build/package/DP5LP/*
-      - uses: actions/upload-artifact@v4
+      - name: Retain installable DP5LP add-in (before QEMU)
+        if: always() && hashFiles('build/package/DP5LP/dp5ld.d01', 'build/package/DP5LP/dp5kern.bin') != ''
+        uses: actions/upload-artifact@v4
         with:
           name: DP5LP-ExQlem-only
+          path: build/package/
+          if-no-files-found: error
+      - name: Retain built Linux images and symbols (before QEMU)
+        if: always() && hashFiles('build/linux/out-dp5/zImage') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: DP5-Linux-kernel-images
           path: |
-            build/package/DP5LP/
+            build/linux/out-dp5/zImage
+            build/linux/out-dp5/vmlinux.bin
+            build/linux/out-dp5/kbuild/vmlinux
+            build/linux/out-dp5/kbuild/System.map
+            build/linux/out-dp5/kbuild/.config
+            build/linux/out-dp5/dp5-initramfs.list
+            build/linux/busybox-dp5/busybox.strip
+            build/linux/busybox-dp5/busybox.config
             build/exqlem-loader/dp5ld.elf
             build/exqlem-loader/dp5ld.dis
             build/exqlem-loader/compressed.nm
-            build/linux/out-dp5/kbuild/.config
+          include-hidden-files: true
           if-no-files-found: error
       - name: Boot stock Library and run a real Linux shell command
         run: |

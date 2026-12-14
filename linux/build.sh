@@ -74,6 +74,10 @@ do_busybox_dp5() {
         done
         cat "$HERE/rootfs-dp5/busybox.fragment" >> .config
         make ARCH=sh CROSS_COMPILE="$cc" oldconfig < /dev/null > /dev/null
+        for option in CONFIG_ASH_TEST CONFIG_TEST CONFIG_TEST1; do
+            grep -Fx "$option=y" .config
+        done
+        cp .config "$BB_DIR/busybox.config"
         make ARCH=sh CROSS_COMPILE="$cc" -j"$(nproc)" > "$BB_DIR/build.log" 2>&1
         "${cc}strip" -s -o "$BB_BIN" busybox
     )
@@ -89,11 +93,16 @@ prep_kernel() {
     cd "$KSRC"
     for p in "$HERE"/patches/*.patch; do patch -p1 -s < "$p"; done
     cp -a "$HERE/overlay/." "$KSRC/"
+    sha256sum "$HERE"/patches/*.patch > "$KSRC/.exword-patches"
 }
 
 do_kernel() {
     [ -x "$BR_OUT/host/bin/sh4aeb-buildroot-linux-musl-gcc" ] || { echo "toolchain が無い: $BR_OUT(先に bash linux/build.sh toolchain。または LX に作成済みの場所を指定)" >&2; exit 1; }
-    [ -d "$KSRC/arch/sh/boards/mach-$BOARD" ] || prep_kernel
+    if [ ! -d "$KSRC/arch/sh/boards/mach-$BOARD" ] ||
+       [ ! -f "$KSRC/.exword-patches" ] ||
+       ! sha256sum --status -c "$KSRC/.exword-patches"; then
+        prep_kernel
+    fi
     cd "$KSRC"
     # overlay だけは、展開済みのソースへも毎回同期する(開発中の再ビルド)
     cp -a "$HERE/overlay/." "$KSRC/"

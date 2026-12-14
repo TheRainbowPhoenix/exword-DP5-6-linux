@@ -92,7 +92,10 @@ jobs:
           if [ ! -x build/linux/out-br/host/bin/sh4aeb-buildroot-linux-musl-gcc ]; then
             make toolchain
           fi
-          build/linux/out-br/host/bin/sh4aeb-buildroot-linux-musl-gcc --version
+          cross=build/linux/out-br/host/bin/sh4aeb-buildroot-linux-musl-
+          "${cross}gcc" --version
+          printf "int main(void){return 0;}\n" | "${cross}gcc" -static -x c - -o /tmp/sh4-sysroot-probe
+          "${cross}readelf" -h /tmp/sh4-sysroot-probe
       - uses: actions/cache/save@v4
         if: steps.toolchain-cache.outputs.cache-hit != 'true'
         with:

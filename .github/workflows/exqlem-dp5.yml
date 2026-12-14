@@ -205,7 +205,7 @@ jobs:
           ram=${{ matrix.ram }}
           DP5_EXQLEM=1 DP5_X11=1 DP5_X11_STORAGE=1 DP5_X11_RAM="$ram" BOARD=dp5 \
             OUT="$out" \
-            DP5_CMDLINE="console=ttyDP0 rdinit=/init exqlem.test=1 dp5.x11=1 dp5.sd=1 dp5.sdprobe=1 dp5.apps=/dev/dp5sd1 coherent_pool=16K" \
+            DP5_CMDLINE="console=ttyDP0 rdinit=/init exqlem.test=1 dp5.x11=1 dp5.sd=1 dp5.sdprobe=1 dp5.apps=/dev/dp5sd1 dp5.sdwrite=1 dp5.data=/dev/dp5sd2 dp5.sdtest=1 coherent_pool=16K" \
             bash linux/build.sh kernel
           grep -Fx "CONFIG_MEMORY_SIZE=$(printf '0x%08x' "$((ram*1024*1024))")" "$out/kbuild/.config"
           grep -Fx CONFIG_SH_DP5_STORAGE=y "$out/kbuild/.config"
@@ -224,7 +224,8 @@ jobs:
           mkfs.fat -C -F 16 -h 2048 "$out/fat.img" 16384
           mmd -i "$out/fat.img" ::DP5X11
           mcopy -i "$out/fat.img" "$out/storage/DP5X11/"* ::DP5X11/
-          python3 tools/mk_dp5_sd_fixture.py "$out/fat.img" "$out/sd.img"
+          mkfs.fat -C -F 12 -h 34816 "$out/data.img" 4096
+          python3 tools/mk_dp5_sd_fixture.py "$out/fat.img" "$out/sd.img" --data "$out/data.img"
           python3 tools/dp5_sd_inspect.py "$out/sd.img" | tee "$out/sd-expected.json"
           mdir -i "$out/sd.img@@1048576" ::DP5X11
           mkdir -p "$out/sd-check"
@@ -308,7 +309,11 @@ jobs:
             --image "$EXQLEM_RUNTIME_IMAGE" \
             --fixture "$(dirname "$(dirname "$rom")")" \
             --package build/package-storage/DP5LP --out build/exqlem-storage-evidence \
-            --sd-image build/linux/out-dp5-storage/sd.img --ram-mib ${{ matrix.ram }} --x11
+            --sd-image build/linux/out-dp5-storage/sd.img --ram-mib ${{ matrix.ram }} --x11 --sd-write-test
+      - name: Check persisted files in actual card backing image
+        if: always() && hashFiles('build/exqlem-storage-evidence/sd-persist.img') != ''
+        run: |
+          python3 tools/verify_dp5_sd_persist.py build/linux/out-dp5-storage/sd.img build/exqlem-storage-evidence/sd-persist.img | tee build/exqlem-storage-evidence/sd-persistence-verified.txt
       - name: Retain ${{ matrix.ram }} MiB boot evidence
         if: always()
         uses: actions/upload-artifact@v4

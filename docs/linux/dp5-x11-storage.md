@@ -159,3 +159,16 @@ writes. SDSC uses the CSD v1 capacity formula and CMD16, byte addressing;
 SDHC uses CSD v2 and sector addressing. An allocation-free bio queue and
 one 512-byte worker bounce buffer avoid per-request GFP_ATOMIC failures.
 Physical controller programming timings and SDSC remain unvalidated.
+
+## Separate writable FAT data partition
+
+Keep /apps mounted read-only. Add dp5.sdwrite=1 and dp5.data=/dev/dp5sd2
+only for an intentionally writable card. Run sddata to mount /data (rw,
+nodev,nosuid,noexec); sync and umount /data before removing the card.
+CI uses an additional disposable FAT partition, writes 8 KiB plus a text
+marker, syncs, unmounts and remounts read-only, and then checks the exact
+backing-image file contents after QEMU quits. App package hashes must not
+change. Physical builds do NOT enable SD writes by default. No NAND/NOR
+write paths are enabled. The physical clock/pin and SDSC compatibility
+still need real-device testing; SD write persistence is not yet a passed
+CI result until the new run succeeds.

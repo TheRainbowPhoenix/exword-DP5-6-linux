@@ -97,7 +97,7 @@ do_busybox_dp5() {
             cat "$BB_DIR/config.log" >&2
             exit 1
         }
-        for option in CONFIG_ASH_TEST CONFIG_TEST CONFIG_TEST1 CONFIG_KILL; do
+        for option in CONFIG_ASH_TEST CONFIG_TEST CONFIG_TEST1 CONFIG_KILL CONFIG_UMOUNT CONFIG_SYNC CONFIG_DD; do
             grep -Fx "$option=y" .config
         done
         cp .config "$BB_DIR/busybox.config"
@@ -171,6 +171,9 @@ do_kernel() {
                 sed -i '/^file \/bin\/busybox /d; /^file \/init /d' "$INITRAMFS_SRC"
                 cat >> "$INITRAMFS_SRC" <<EOF
 dir /apps 0755 0 0
+dir /data 0755 0 0
+file /bin/sddata $HERE/rootfs-dp5/sddata 0755 0 0
+file /bin/sdtest $HERE/rootfs-dp5/sdtest 0755 0 0
 file /init $OUT/storage-init 0755 0 0
 file /init-stage2 $HERE/rootfs-dp5/init 0755 0 0
 slink /bin/busybox /apps/dp5x11/busybox.bin 0777 0 0

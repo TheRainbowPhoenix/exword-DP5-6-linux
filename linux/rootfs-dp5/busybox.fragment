@@ -70,3 +70,8 @@ CONFIG_PRINTF=y
 
 # startx supervises background processes; ash job control is disabled.
 CONFIG_KILL=y
+
+# Writable SD user data and persistence checks.
+CONFIG_UMOUNT=y
+CONFIG_SYNC=y
+CONFIG_DD=y

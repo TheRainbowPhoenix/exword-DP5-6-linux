@@ -1,0 +1,26 @@
+#!/bin/sh
+# Explicitly mount a separate SD partition, never remount /apps writable.
+set -eu
+device= write= apps=
+for arg in $(cat /proc/cmdline); do
+    case "$arg" in
+        dp5.data=/dev/dp5sd[2-9]) device=$arg; device=${device#dp5.data=} ;;
+        dp5.apps=/dev/*) apps=${arg#dp5.apps=} ;;
+        dp5.sdwrite=1) write=1 ;;
+    esac
+done
+if [ "$write" != 1 ] || [ -z "$device" ] || [ "$device" = "$apps" ] || [ ! -b "$device" ]; then
+    echo "SD DATA DISABLED: require separate dp5.data=/dev/dp5sd2 and dp5.sdwrite=1"
+    exit 1
+fi
+while read -r dev target rest; do
+    if [ "$target" = /data ]; then
+        [ "$dev" = "$device" ] || exit 1
+        exit 0
+    fi
+    [ "$dev" != "$device" ] || exit 1
+done < /proc/mounts
+mode=rw
+[ "${1:-}" != ro ] || mode=ro
+mount -t vfat -o "$mode,noexec,nodev,nosuid,shortname=lower,uid=0,gid=0,fmask=0077,dmask=0077" "$device" /data
+echo "DP5 SD DATA MOUNT $mode"

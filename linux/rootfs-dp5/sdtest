@@ -1,0 +1,32 @@
+#!/bin/sh
+# CI-only disposable partition test. No formatting, raw device writes,
+# overwriting existing files or tests on the physical default profile.
+set -eu
+case " $(cat /proc/cmdline) " in
+    *" dp5.sdtest=1 "*) ;;
+    *) echo "SD TEST DISABLED"; exit 1 ;;
+esac
+mounted=
+cleanup() {
+    if [ "$mounted" = 1 ]; then umount /data || :; fi
+    rm -f /tmp/sd-proof.bin
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM HUP
+/bin/sddata
+mounted=1
+[ ! -e /data/proof.bin ] && [ ! -e /data/proof.txt ]
+# 8 KiB forces data I/O in addition to FAT/directory updates.
+dd if=/dev/zero of=/tmp/sd-proof.bin bs=4096 count=2
+dd if=/tmp/sd-proof.bin of=/data/proof.bin bs=4096 count=2
+printf 'DP5 persistent storage\n' >/data/proof.txt
+sync
+umount /data
+mounted=
+/bin/sddata ro
+mounted=1
+cmp /tmp/sd-proof.bin /data/proof.bin
+[ "$(cat /data/proof.txt)" = "DP5 persistent storage" ]
+umount /data
+mounted=
+echo "DP5 SD PERSISTENCE PASS"

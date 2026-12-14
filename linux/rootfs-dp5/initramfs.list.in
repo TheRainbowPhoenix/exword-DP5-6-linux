@@ -42,3 +42,6 @@ slink /bin/free busybox 0777 0 0
 slink /bin/wc busybox 0777 0 0
 slink /bin/cmp busybox 0777 0 0
 slink /bin/printf busybox 0777 0 0
+slink /bin/umount busybox 0777 0 0
+slink /bin/sync busybox 0777 0 0
+slink /bin/dd busybox 0777 0 0

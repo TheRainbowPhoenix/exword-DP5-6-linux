@@ -386,7 +386,7 @@ def boot(args):
             expected_sd=inspect(card.read_bytes())
             (out/"sd-expected.json").write_text(json.dumps(expected_sd,indent=2))
             print("SD expected:",json.dumps(expected_sd),flush=True)
-            cmd[2] += f",sd={card},sd-ro=on"
+            cmd[2] += f",sd={card},sd-ro={'off' if args.sd_write_test else 'on'}"
         fixture = getattr(args, "fugue_fixture", None)
         if fixture:
             # Only the disposable test image is loaded into emulator backing
@@ -508,6 +508,13 @@ def boot(args):
                 if args.ccomp:
                     from exqlem_ccomp import verify_ccomp
                     verify_ccomp(qmp, out, glyphs, wait_console)
+                if args.sd_write_test:
+                    for key in "sdtest":
+                        qmp.press(key, .35, hold=.45)
+                    qmp.press("ret", .5)
+                    wait_console(qmp, out, glyphs,
+                                 lambda t: "DP5 SD PERSISTENCE PASS" in t,
+                                 "linux-sd-persistence", 90)
                 if args.x11:
                     from exqlem_x11 import verify_x11
                     verify_x11(qmp,out,glyphs,wait_console,ram_mib=args.ram_mib)
@@ -524,6 +531,12 @@ def boot(args):
                     except (OSError, EOFError, RuntimeError):
                         pass
                     qmp.close()
+                if args.sd_write_test and qmp is not None:
+                    # Wait for the QMP quit to close the writable backing file.
+                    try:
+                        proc.wait(15)
+                    except subprocess.TimeoutExpired:
+                        pass
                 if container:
                     subprocess.run(["docker", "rm", "-f", container],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -535,6 +548,9 @@ def boot(args):
                     except subprocess.TimeoutExpired:
                         proc.kill()
                         proc.wait()
+                if args.sd_write_test and sd_image:
+                    import shutil
+                    shutil.copyfile(card, out / "sd-persist.img")
 
 
 def main():
@@ -551,6 +567,7 @@ def main():
                         help="test independent TinyX/CATWM graphical profile")
     parser.add_argument("--ram-mib", type=int, choices=(4,6,8), default=8, help="match configured Linux RAM and VRAM address")
     parser.add_argument("--sd-image", type=Path, help="disposable native SDHI backing image; requires --x11")
+    parser.add_argument("--sd-write-test", action="store_true", help="enable persistence test on a copied SD image")
     parser.add_argument("--fugue-fixture", type=Path,
                         help="emulator-only synthetic storage above the guest RAM; requires --x11")
     parser.add_argument("--usbip", type=Path)
@@ -564,6 +581,8 @@ def main():
         parser.error("--usbip and --usb-tools are required together for Linux USB networking")
     if args.sd_image and (args.fugue_fixture or not args.x11 or args.handoff_only):
         parser.error("--sd-image requires --x11 and excludes --fugue-fixture")
+    if args.sd_write_test and not args.sd_image:
+        parser.error("--sd-write-test requires --sd-image")
     if args.fugue_fixture and (not args.x11 or args.handoff_only):
         parser.error("--fugue-fixture requires the X11 Linux test")
     boot(args)

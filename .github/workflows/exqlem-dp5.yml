@@ -135,12 +135,17 @@ jobs:
             build/handoff/
           if-no-files-found: error
   boot:
-    name: Linux X11 (${{ matrix.ram }} MiB)
+    name: Linux X11 (${{ matrix.profile }})
     needs: loader
     strategy:
       fail-fast: false
       matrix:
-        ram: [8, 6, 4]
+        include:
+          - {ram: 8, net: 0, profile: 8MiB}
+          - {ram: 6, net: 0, profile: 6MiB}
+          - {ram: 6, net: 1, profile: 6MiB-net}
+          - {ram: 4, net: 0, profile: 4MiB-offline-diagnostic}
+          - {ram: 4, net: 1, profile: 4MiB-net}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -213,13 +218,16 @@ jobs:
           set -euo pipefail
           out="$PWD/build/linux/out-dp5-storage"
           ram=${{ matrix.ram }}
-          DP5_EXQLEM=1 DP5_X11=1 DP5_X11_STORAGE=1 DP5_X11_RAM="$ram" BOARD=dp5 \
+          net=${{ matrix.net }}
+          netcmd=""
+          if [ "$net" = 1 ]; then netcmd="dp5.usbnet=1 thash_entries=128 uhash_entries=128"; fi
+          DP5_EXQLEM=1 DP5_USB_NET="$net" DP5_X11=1 DP5_X11_STORAGE=1 DP5_X11_RAM="$ram" BOARD=dp5 \
             OUT="$out" \
-            DP5_CMDLINE="console=ttyDP0 rdinit=/init exqlem.test=1 dp5.x11=1 dp5.sd=1 dp5.sdprobe=1 dp5.apps=/dev/dp5sd1 dp5.sdwrite=1 dp5.data=/dev/dp5sd2 dp5.sdtest=1 coherent_pool=16K" \
+            DP5_CMDLINE="console=ttyDP0 rdinit=/init exqlem.test=1 dp5.x11=1 dp5.sd=1 dp5.sdprobe=1 dp5.apps=/dev/dp5sd1 dp5.sdwrite=1 dp5.data=/dev/dp5sd2 dp5.sdtest=1 coherent_pool=16K $netcmd" \
             bash linux/build.sh kernel
           grep -Fx "CONFIG_MEMORY_SIZE=$(printf '0x%08x' "$((ram*1024*1024))")" "$out/kbuild/.config"
           grep -Fx CONFIG_SH_DP5_STORAGE=y "$out/kbuild/.config"
-          ! grep -Fx CONFIG_INET=y "$out/kbuild/.config"
+          if [ "$net" = 1 ]; then grep -Fx CONFIG_INET=y "$out/kbuild/.config"; else ! grep -Fx CONFIG_INET=y "$out/kbuild/.config"; fi
           ! grep -Eq '^file /bin/(busybox|ccapps|ccomp-x11) ' "$out/dp5-initramfs.list"
           cross=build/linux/out-br/host/bin/sh4aeb-buildroot-linux-musl-
           "${cross}nm" -n "$out/kbuild/arch/sh/boot/compressed/vmlinux" > "$out/compressed.nm"
@@ -255,7 +263,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: DP5-X11-${{ matrix.ram }}MiB-storage-experimental
+          name: DP5-X11-${{ matrix.profile }}-storage-experimental
           path: |
             build/linux/out-dp5-storage/zImage
             build/linux/out-dp5-storage/kbuild/.config
@@ -278,7 +286,7 @@ jobs:
           set -euo pipefail
           out="$PWD/build/linux/out-dp5-physical"
           ram=${{ matrix.ram }}
-          BOARD=dp5 DP5_X11=1 DP5_X11_STORAGE=1 DP5_X11_RAM="$ram" DP5_EXQLEM=0 \
+          BOARD=dp5 DP5_USB_NET=${{ matrix.net }} DP5_X11=1 DP5_X11_STORAGE=1 DP5_X11_RAM="$ram" DP5_EXQLEM=0 \
             OUT="$out" DP5_X11_PREBUILT="$PWD/build/linux/x11-dp5" \
             DP5_CMDLINE="console=ttyDP0 rdinit=/init dp5.x11=1 dp5.sd=1 dp5.apps=/dev/dp5sd1 coherent_pool=16K" \
             bash linux/build.sh kernel
@@ -297,7 +305,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: DP5-X11-${{ matrix.ram }}MiB-physical-layout
+          name: DP5-X11-${{ matrix.profile }}-physical-layout
           path: |
             build/linux/out-dp5-physical/zImage
             build/linux/out-dp5-physical/kbuild/.config
@@ -312,26 +320,46 @@ jobs:
           require-usb-tools: 'true'
       - name: Prepare cached DP5 emulator image
         uses: ./.github/actions/prepare-dp5-exqlem
-      - name: Boot native X11 from SDHI on ${{ matrix.ram }} MiB
+      - name: Install Linux USB/IP and native CDC Ethernet host driver
+        if: matrix.net == 1
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y usbutils linux-tools-common linux-tools-generic iproute2 iputils-ping
+          if ! sudo modprobe vhci_hcd || ! sudo modprobe cdc_ether; then
+            sudo apt-get install -y "linux-modules-extra-$(uname -r)"
+            sudo modprobe vhci_hcd
+            sudo modprobe cdc_ether
+          fi
+          USBIP=$(find -L /usr/lib/linux-tools -type f -name usbip | sort | tail -1)
+          if [ -z "$USBIP" ]; then USBIP=$(command -v usbip); fi
+          test -x "$USBIP"
+          echo "USBIP=$USBIP" >> "$GITHUB_ENV"
+          sudo "$USBIP" port
+      - name: Boot native X11 from SDHI on ${{ matrix.profile }}
         run: |
           set -euo pipefail
           rom=$(find artifacts/fixture -type f -name ROM32A.BIN -print -quit)
           : "${rom:?ROM32A.BIN missing from stock fixture}"
+          usbargs=()
+          if [ "${{ matrix.net }}" = 1 ]; then
+            usbargs=(--usbip "$USBIP" --usb-tools artifacts/exqlem-src/exword/tools)
+          fi
           python3 -u tools/exqlem_boot.py \
             --image "$EXQLEM_RUNTIME_IMAGE" \
             --fixture "$(dirname "$(dirname "$rom")")" \
             --package build/package-storage/DP5LP --out build/exqlem-storage-evidence \
             --sd-image build/linux/out-dp5-storage/sd.img --ram-mib ${{ matrix.ram }} --x11 --sd-write-test \
-            --system-map build/linux/out-dp5-storage/kbuild/System.map
+            --system-map build/linux/out-dp5-storage/kbuild/System.map "${usbargs[@]}"
       - name: Check persisted files in actual card backing image
         if: always() && hashFiles('build/exqlem-storage-evidence/sd-persist.img') != ''
         run: |
+          set -o pipefail
           python3 tools/verify_dp5_sd_persist.py build/linux/out-dp5-storage/sd.img build/exqlem-storage-evidence/sd-persist.img | tee build/exqlem-storage-evidence/sd-persistence-verified.txt
       - name: Retain ${{ matrix.ram }} MiB boot evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: DP5-X11-${{ matrix.ram }}MiB-storage-boot-evidence
+          name: DP5-X11-${{ matrix.profile }}-storage-boot-evidence
           path: build/exqlem-storage-evidence/
           if-no-files-found: warn
       - name: Enforce physical staging size
@@ -341,7 +369,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: DP5-ExQlem-${{ matrix.ram }}MiB-boot-evidence
+          name: DP5-ExQlem-${{ matrix.profile }}-boot-evidence
           path: |
             build/exqlem-storage-evidence/
             artifacts/exqlem-image-digests.json

@@ -504,7 +504,7 @@ def boot(args):
                     "interactive_command": COMMAND,
                     "interactive_output": "exqlem"}, indent=2))
                 print("EXQLEM DP5 LINUX BOOT AND INTERACTIVE SHELL PASS", flush=True)
-                if args.usbip:
+                if args.usbip and not args.x11:
                     from exqlem_usbnet import verify_usbnet
                     def start_telnet():
                         for key in ["u", "s", "b", "n", "e", "t", "f12",
@@ -525,7 +525,24 @@ def boot(args):
                                  "linux-sd-persistence", 90)
                 if args.x11:
                     from exqlem_x11 import verify_x11
-                    verify_x11(qmp,out,glyphs,wait_console,ram_mib=args.ram_mib)
+                    if args.usbip:
+                        from exqlem_usbnet import verify_usbnet
+                        def guest_command(words, marker, name):
+                            for key in words:
+                                qmp.press("f12" if key == " " else key, .5, hold=.45)
+                            qmp.press("ret", .5)
+                            wait_console(qmp, out, glyphs,
+                                         lambda t: marker in t, name, 90)
+                        guest_command("usbnet probe", "DP5 USB PROBE READY", "usb-probe-ready")
+                        def stop_http():
+                            guest_command("usbnet quiet", "DP5 USB PROBE STOPPED", "usb-probe-stopped")
+                        def desktop(live_ping):
+                            verify_x11(qmp,out,glyphs,wait_console,ram_mib=args.ram_mib,
+                                       network_probe=live_ping)
+                        verify_usbnet(usb_port,args.usbip,args.usb_tools,out,
+                                      desktop=desktop,stop_http=stop_http)
+                    else:
+                        verify_x11(qmp,out,glyphs,wait_console,ram_mib=args.ram_mib)
             finally:
                 if qmp is not None:
                     try:

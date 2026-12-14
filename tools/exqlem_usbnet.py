@@ -131,7 +131,7 @@ def telnet_probe(token, outbound=False, showcase=False):
         print("DP5 NATIVE C AND JAVA ECHO SERVERS PASS")
 
 
-def verify_usbnet(port, usbip, tools, out, start_telnet):
+def verify_usbnet(port, usbip, tools, out, start_telnet=None, desktop=None, stop_http=None):
     tools = tools.resolve()
     usbip = str(usbip.resolve())
     sys.path.insert(0, str(tools))
@@ -227,6 +227,23 @@ def verify_usbnet(port, usbip, tools, out, start_telnet):
         assert "DP5 USB HTTP" in body.splitlines(), body
         assert any(line.strip().startswith("usb0:") for line in body.splitlines()), body
         (out / "usb-http-response.txt").write_text(body)
+        if desktop is not None:
+            # The low-memory desktop needs no persistent HTTP/telnet daemon.
+            # Keep the actual vhci/cdc_ether connection and namespace alive.
+            if stop_http is None:
+                raise RuntimeError("desktop network test requires server cleanup")
+            stop_http()
+            def live_ping():
+                run(*prefix, "ping", "-I", iface, "-c", "3", "-W", "5",
+                    "-s", "1200", GUEST_IP, timeout=30)
+            desktop(live_ping)
+            (out / "usbnet-verified.json").write_text(json.dumps({
+                "transport": "SH7305 USB device FIFO -> USB/IP -> native Linux cdc_ether",
+                "host": HOST_IP, "guest": GUEST_IP, "interface": iface,
+                "ping": "passed", "http_nonce": nonce, "http": "passed",
+                "ping_during_x11": "passed"}, indent=2))
+            print("DP5 USB CDC ETHERNET IPV4 TCP AND X11 PASS", flush=True)
+            return
         # Enable telnet only after the interface has been isolated and
         # IP/HTTP were proven. Activation uses the actual guest keyboard.
         start_telnet()

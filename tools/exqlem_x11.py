@@ -16,7 +16,7 @@ def wait_damage(qmp, out, name, before, minimum_y=0, timeout=30):
     raise RuntimeError(f"{name}: no expected LCD damage (last={damage})")
 
 
-def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8):
+def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8,network_probe=None):
     for k in "startx":qmp.press(k,.22)
     qmp.press("ret",.3)
     # XQueryTree and XGetInputFocus from a real client prove two tiles.
@@ -47,6 +47,9 @@ def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8):
         raise RuntimeError("X11 client geometry never became ready")
     # Capture the memory report before interactive edits can change PSS.
     startmem=wait_console(qmp,out,glyphs,lambda t: "DP5 X11 MEMORY END" in t, "x11-memory",60)
+    if network_probe is not None:
+        network_probe()
+        print("DP5 USB IPV4 WHILE X11 ACTIVE PASS",flush=True)
     time.sleep(3)
     base=qmp.shot(out,"x11-desktop")
     time.sleep(.5)
@@ -94,6 +97,7 @@ def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8):
     assert "X11 LATIN1 FONT PASS" in startmem+"\n"+text
     (out/"x11-verified.json").write_text(json.dumps({
         "ram_budget_mib":ram_mib,"system_memory_kib":totals,
+        "usb_ipv4_while_x11_active":network_probe is not None,
         "server":"native TinyX","window_manager":"CATWM","terminal":"upstream pre-Xft st",
         "editor":"BusyBox vi","file":"cc proofDP5 vi demo",
         "keyboard_bounds":damage,"selection_bounds":move,"console_restored":True,

@@ -208,3 +208,26 @@ because CONFIG_FEATURE_MOUNT_FLAGS was disabled. Enable and assert the
 option rather than weakening /data's nodev/nosuid/noexec protections.
 CI also records the 4 KiB printk text ring and resolves stack addresses
 from the exact System.map; persistence failures have an explicit marker.
+
+## Networking priority and 4 MiB second recovery
+
+CI 49321626137 passed all 6/8 MiB offline X11 and persistent SD tests.
+4 MiB now reached dp5_sd_init -> add_disk -> disk_scan_partitions ->
+msdos_partition -> read_part_sector; its free pages were exhausted before
+free_initmem(). For lowram, register only a privileged misc control node
+during initcalls; PID 1 opens it after init memory is released and registers
+the real block disk. USB ECM device registration is deferred similarly.
+
+4 MiB defaults to DP5_USB_NET=1 (IPv4, TCP/UDP, UNIX, POSIX timers retained).
+DP5_USB_NET=0 is an isolated diagnostic comparison, not the target.
+Omit forced SuperH perf events only on this profile; use 4 KiB rather than
+256 KiB for the source port perturbation table (order 10). Randomization
+remains but smaller state is a security/performance tradeoff. Disable
+optional inet diagnostics/IPv6, not core IP. USB FIFO setup remains
+unvalidated on physical hardware and requires dp5.usbnet=1 explicitly.
+On storage builds no network daemon is started by default. usbnet link
+brings up usb0, usbnet client configures gateway and DNS. CI validates
+real USB descriptors and Linux host cdc_ether, ping and HTTP nonce, then
+stops its temporary HTTP server and pings again while X11 is active.
+6 MiB network is a fallback comparison; 6/8 MiB offline remain regressions.
+Neither the new 4 MiB network target nor physical USB is yet verified.

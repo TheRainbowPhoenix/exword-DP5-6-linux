@@ -17,6 +17,7 @@ concurrency:
 
 env:
   QEMU_URL: https://github.com/TheRainbowPhoenix/ExQlem/releases/download/testing/ExQlem-linux-x86_64.zip
+  QEMU_SHA256: ${{ vars.EXQLEM_SHA256 || '176faafc94fd202b806b35de231d0fdf4de064dd45c6fb2641413a0e1dd9b407' }}
   FIXTURE_URL: https://github.com/TheRainbowPhoenix/EXeXS_test/releases/download/Test/exword-yamero-win.zip
   FIXTURE_SHA256: 0fc3290f29e9c6506d01ca6cc3f6eb813aedb8fee2762b2d4c179c92b7411fd1
 
@@ -69,8 +70,6 @@ jobs:
             python3 python3-pil libncurses-dev libssl-dev libelf-dev \
             xz-utils libglib2.0-0t64 libslirp0 libjpeg-turbo8 \
             libgtk-3-0t64 libepoxy0 libpixman-1-0
-      - name: Fetch released ExQlem and pinned stock ROM fixture
-        uses: ./.github/actions/fetch-exqlem
       - uses: actions/download-artifact@v4
         with:
           name: DP5-ExQlem-compiled-loader
@@ -145,6 +144,8 @@ jobs:
             build/exqlem-loader/compressed.nm
           include-hidden-files: true
           if-no-files-found: error
+      - name: Fetch released ExQlem and pinned stock ROM fixture
+        uses: ./.github/actions/fetch-exqlem
       - name: Boot stock Library and run a real Linux shell command
         run: |
           set -euo pipefail

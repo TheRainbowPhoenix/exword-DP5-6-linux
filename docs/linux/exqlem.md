@@ -49,13 +49,13 @@ entry. This makes failures in packaging, UI or MMU handoff visible without
 waiting for a full Buildroot build. It never counts as a Linux boot.
 The toolchain cache is saved immediately after successful creation.
 
-Both emulator jobs use the shared fetch-exqlem action. It resolves the current
-`testing` release asset's SHA-256 from GitHub on each run, caches the verified
-ZIP by that digest, and extracts the enclosed `ExQlem-linux-x86_64.tar.gz`.
-Replacing the release asset automatically selects a new cache key. The action
-checks the executable, plugin and QEMU data directory and runs `--version`
-before caching. The full boot job performs these checks before the Linux build;
-the pinned stock fixture is downloaded and verified independently.
+Both emulator jobs use the shared fetch-exqlem action. It uses a pinned SHA-256
+rather than the rate-limited GitHub release API. On replacing the testing ZIP,
+set the repository Actions variable EXQLEM_SHA256 to the new SHA-256 (or update
+the workflow default). The digest is the cache key and is checked even on cache
+hits; a mismatch fails closed. The nested TAR is extracted and the emulator
+is checked with --version. The full boot job uploads built images before
+fetching the emulator so a download error cannot hide the build products.
 
 Run #4 proved the real stock Library add-in reaches Linux 6.18.65 and a
 BusyBox shell. Its automated assertion failed because the minimal BusyBox

@@ -1,41 +1,25 @@
 name: Fetch ExQlem testing release and stock fixture
-description: Resolve the mutable testing asset by digest, cache the ZIP and unpack its distribution.
+description: Cache the explicitly pinned release ZIP and unpack its distribution without GitHub API calls.
 runs:
   using: composite
   steps:
-    - name: Resolve current ExQlem release digest
-      id: release
+    - name: Validate configured ExQlem release digest
       shell: bash
       run: |
         set -euo pipefail
         mkdir -p artifacts
-        curl --fail --silent --show-error --location --retry 3 \
-          https://api.github.com/repos/TheRainbowPhoenix/ExQlem/releases/tags/testing \
-          -o artifacts/exqlem-release.json
-        python3 - <<'PY'
-        import json, os, re
-        from pathlib import Path
-        release = json.loads(Path("artifacts/exqlem-release.json").read_text())
-        assets = [a for a in release["assets"] if a["browser_download_url"] == os.environ["QEMU_URL"]]
-        if len(assets) != 1:
-            raise SystemExit("Expected exactly one published ExQlem Linux asset")
-        asset = assets[0]
-        digest = asset.get("digest") or ""
-        if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
-            raise SystemExit("Published ExQlem asset has no valid SHA-256 digest")
-        print(f"ExQlem release asset {asset['id']}, {asset['size']} bytes, {digest}")
-        with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-            print("sha256=" + digest[7:], file=out)
-        PY
+        [[ "$QEMU_SHA256" =~ ^[0-9a-f]{64}$ ]] || {
+          echo "Set EXQLEM_SHA256 to the testing release ZIP digest" >&2
+          exit 1
+        }
+        echo "Expected ExQlem ZIP SHA-256: $QEMU_SHA256"
     - uses: actions/cache/restore@v4
       id: emulator-cache
       with:
         path: artifacts/exqlem.zip
-        key: ${{ runner.os }}-${{ runner.arch }}-exqlem-release-v1-${{ steps.release.outputs.sha256 }}
+        key: ${{ runner.os }}-${{ runner.arch }}-exqlem-release-v1-${{ env.QEMU_SHA256 }}
     - name: Download or validate cached release and extract both layers
       shell: bash
-      env:
-        QEMU_SHA256: ${{ steps.release.outputs.sha256 }}
       run: |
         set -euo pipefail
         if ! echo "$QEMU_SHA256  artifacts/exqlem.zip" | sha256sum --status -c; then

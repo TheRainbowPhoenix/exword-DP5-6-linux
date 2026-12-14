@@ -142,3 +142,14 @@ byte and records the payload hash. Both guest process exit statuses
 and compiler/server markers are mandatory. The host Java port also
 gets a real loopback socket test during the build. No compiled echo
 ELF or class is bundled in the guest.
+
+The fixed POSIX-timer kernel (run 49209181587) passes local ExQlem
+two-packet loopback and guest-originated USB gateway ping, with 0% loss.
+CI then exposed a second missing ABI: CONFIG_COMPAT_32BIT_TIME was
+disabled, making sys_nanosleep_time32 a weak ENOSYS stub. Musl's short
+sleep path on SH calls the old nanosleep syscall, and BusyBox timeout
+uses sleep(1) without checking its return value. Consequently the
+watchdog loop can expire immediately. Enable CONFIG_COMPAT_32BIT_TIME,
+assert a real time32 nanosleep symbol and require timeout 15 sleep 2
+to advance guest uptime by at least two seconds before the network
+checks. Retain all original watchdogs and independent host deadlines.

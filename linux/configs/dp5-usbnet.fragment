@@ -11,3 +11,7 @@ CONFIG_UNIX98_PTYS=y
 # BusyBox ping schedules subsequent echo requests with ITIMER_REAL;
 # wget/nc also use alarm(). tinyconfig otherwise leaves ENOSYS stubs.
 CONFIG_POSIX_TIMERS=y
+
+# musl on 32-bit SH uses legacy time32 syscalls for short sleeps.
+# Without them BusyBox timeout's sleep(1) watchdog loop returns ENOSYS.
+CONFIG_COMPAT_32BIT_TIME=y

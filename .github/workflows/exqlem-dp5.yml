@@ -121,13 +121,15 @@ jobs:
           grep -Fx CONFIG_MEMORY_SIZE=0x00800000 build/linux/out-dp5/kbuild/.config
           grep -Fx CONFIG_INET=y build/linux/out-dp5/kbuild/.config
           grep -Fx CONFIG_POSIX_TIMERS=y build/linux/out-dp5/kbuild/.config
+          grep -Fx CONFIG_COMPAT_32BIT_TIME=y build/linux/out-dp5/kbuild/.config
           # Ensure alarm and interval timers are implementations, not the
           # weak ENOSYS aliases from kernel/time/posix-stubs.c.
           awk '
             $3 == "sys_ni_syscall" { ni=$1 }
             $3 == "sys_setitimer" && $2 == "T" { it=$1 }
             $3 == "sys_alarm" && $2 == "T" { alarm=$1 }
-            END { exit !(ni && it && alarm && ni != it && ni != alarm) }
+            $3 == "sys_nanosleep_time32" && $2 == "T" { sleep32=$1 }
+            END { exit !(ni && it && alarm && sleep32 && ni != it && ni != alarm && ni != sleep32) }
           ' build/linux/out-dp5/kbuild/System.map
           grep -Fx CONFIG_NETDEVICES=y build/linux/out-dp5/kbuild/.config
           grep -Fx CONFIG_UNIX98_PTYS=y build/linux/out-dp5/kbuild/.config

@@ -12,6 +12,13 @@ ifconfig usb0
 ip addr show dev usb0
 ip route
 cat /proc/uptime
+# BusyBox timeout must allow an ordinary time32 sleep to complete.
+# Compare kernel uptime in integer seconds rather than host wall time.
+read before rest < /proc/uptime
+timeout 15 sleep 2
+read after rest < /proc/uptime
+[ "$((${after%%.*} - ${before%%.*}))" -ge 2 ]
+echo "DP5 LEGACY SLEEP AND WATCHDOG PASS"
 # Two loopback echoes force BusyBox to schedule a second send via
 # setitimer(ITIMER_REAL), independently of USB, DNS and host routing.
 ifconfig lo 127.0.0.1 up

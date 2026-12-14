@@ -1,58 +1,77 @@
 #!/bin/sh
-set -e
-if [ -x /bin/x11-mount ]; then
-    /bin/x11-mount || exit 1
-fi
+# The server owns the panel, not console VRAM. Keep stage logs visible to
+# QMP's console decoder even while graphics owns the physical LCD.
+set -eu
+/bin/x11-mount
 mkdir -p /dev/pts /tmp
 if [ ! -e /dev/pts/ptmx ]; then
     mount -t devpts -o mode=620,ptmxmode=0666 devpts /dev/pts
 fi
 export DISPLAY=:0 XAUTHORITY=/dev/null HOME=/tmp PATH=/bin SHELL=/bin/sh TERM=vt100
-rm -f /tmp/ccomp-probe-ok /tmp/ccomp-probe.txt /tmp/x11-vi-result /tmp/x11-memory.txt
-(
-    wm= term= editor=
-    trap 'for p in $editor $term $wm; do kill "$p" 2>/dev/null || :; done' EXIT
-    trap 'exit 0' TERM INT HUP
-    n=0
-    while [ ! -S /tmp/.X11-unix/X0 ]; do
-        n=$((n+1)); [ "$n" -lt 30 ] || exit 1
-        sleep 1
+rm -f /tmp/ccomp-probe-ok /tmp/ccomp-probe.txt /tmp/x11-vi-result /tmp/x11-memory.txt /tmp/.X11-unix/X0
+echo "X11 START SERVER"
+head -n 5 /proc/meminfo
+server= wm= term= editor=
+cleanup() {
+    for p in $editor $term $wm $server; do kill "$p" 2>/dev/null || :; done
+    for p in $editor $term $wm $server; do wait "$p" 2>/dev/null || :; done
+}
+trap cleanup EXIT
+trap 'exit 1' TERM INT HUP
+fail() {
+    echo "X11 START FAILED: $*"
+    for f in /tmp/server.log /tmp/catwm.log /tmp/st.log /tmp/vi.log /tmp/ccomp-probe.txt; do
+        [ ! -f "$f" ] || cat "$f"
     done
-    catwm >/tmp/catwm.log 2>&1 & wm=$!
-    n=0
-    while [ "$(cat /tmp/catwm.log)" != "CATWM READY" ]; do
-        n=$((n+1)); [ "$n" -lt 30 ] || exit 1
-        kill -0 "$wm" || exit 1
-        sleep 1
-    done
-    st -t 'DP5 terminal' >/tmp/st.log 2>&1 & term=$!
+    head -n 5 /proc/meminfo
+    exit 1
+}
+# Preserve stdin for a background job (ash otherwise substitutes /dev/null).
+exec 3<&0
+ccomp-x11 <&3 >/tmp/server.log 2>&1 & server=$!
+exec 3<&-
+n=0
+while [ ! -S /tmp/.X11-unix/X0 ]; do
+    kill -0 "$server" 2>/dev/null || fail "server exited"
+    n=$((n+1)); [ "$n" -lt 30 ] || fail "socket timeout"
     sleep 1
-    st -t 'DP5 vi' -e /bin/x11-vi-test >/tmp/vi.log 2>&1 & editor=$!
-    n=0
-    until xprobe >/tmp/ccomp-probe.txt 2>&1; do
-        n=$((n+1)); [ "$n" -lt 30 ] || exit 1
-        sleep 1
-    done
-    echo ok > /tmp/ccomp-probe-ok
+done
+echo "X11 SERVER READY"
+catwm >/tmp/catwm.log 2>&1 & wm=$!
+n=0
+while [ "$(cat /tmp/catwm.log)" != "CATWM READY" ]; do
+    kill -0 "$wm" 2>/dev/null || fail "window manager exited"
+    n=$((n+1)); [ "$n" -lt 30 ] || fail "window manager timeout"
     sleep 1
-    pids="wm:$wm st-shell:$term st-vi:$editor"
-    for p in /proc/[0-9]*/comm; do
-        case "$(cat "$p" 2>/dev/null || :)" in
-            ccomp-x11) pid="${p#/proc/}"; pids="$pids server:${pid%/comm}";;
-            vi) pid="${p#/proc/}"; pids="$pids vi:${pid%/comm}";;
-        esac
+done
+echo "X11 WM READY"
+st -t 'DP5 terminal' >/tmp/st.log 2>&1 & term=$!
+sleep 1
+kill -0 "$term" 2>/dev/null || fail "terminal exited"
+st -t 'DP5 vi' -e /bin/x11-vi-test >/tmp/vi.log 2>&1 & editor=$!
+n=0
+until xprobe >/tmp/ccomp-probe.txt 2>&1; do
+    for p in $server $wm $term $editor; do
+        kill -0 "$p" 2>/dev/null || fail "client exited: $p"
     done
-    /bin/x11-memory $pids >/tmp/x11-memory.txt
-    wait
-) &
-worker=$!
+    n=$((n+1)); [ "$n" -lt 30 ] || fail "geometry timeout"
+    sleep 1
+done
+echo ok > /tmp/ccomp-probe-ok
+cat /tmp/ccomp-probe.txt
+echo "X11 DESKTOP READY"
+pids="server:$server wm:$wm st-shell:$term st-vi:$editor"
+# Identify vi by executable invocation name, not server ELF basename.
+for p in /proc/[0-9]*/comm; do
+    read -r name < "$p" 2>/dev/null || continue
+    case "$name" in vi) pid="${p#/proc/}"; pids="$pids vi:${pid%/comm}";; esac
+done
+/bin/x11-memory $pids >/tmp/x11-memory.txt
+cat /tmp/x11-memory.txt
 rc=0
-ccomp-x11 || rc=$?
-kill "$worker" 2>/dev/null || :
-wait "$worker" 2>/dev/null || :
-cat /tmp/catwm.log /tmp/st.log /tmp/vi.log /tmp/ccomp-probe.txt 2>/dev/null || :
-cat /tmp/x11-memory.txt 2>/dev/null || :
-cat /tmp/x11-vi-result 2>/dev/null || :
+wait "$server" || rc=$?
+server=
+cat /tmp/ccomp-probe.txt /tmp/x11-memory.txt /tmp/server.log /tmp/x11-vi-result 2>/dev/null || :
 if [ "$rc" = 0 ] && [ -f /tmp/ccomp-probe-ok ]; then
     echo "CCOMP X11 SESSION PASS"
 else

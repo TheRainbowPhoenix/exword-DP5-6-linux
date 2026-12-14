@@ -32,6 +32,12 @@ KSRC=$LX/$BOARD/linux
 OUT=${OUT:-$OUT_DEFAULT}
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin   # Windows 側の PATH(空白入り)を持ち込まない
 what=${1:-all}
+# All X11 builds use the physical memory budget, never 14 MiB.
+if [ "${DP5_X11:-0}" = 1 ]; then
+    [ "${DP5_X11_RAM:-8}" = 8 ] && [ "${DP5_X11_STORAGE:-1}" = 1 ] || { echo 'X11 requires eight MiB and storage-backed applications' >&2; exit 2; }
+    DP5_X11_STORAGE=1
+    DP5_X11_RAM=8
+fi
 # External X11 is opt-in; its default memory budget is eight MiB.
 if [ "${DP5_X11_STORAGE:-0}" = 1 ]; then
     [ "$BOARD" = dp5 ] && [ "${DP5_X11:-0}" = 1 ] || { echo "DP5_X11_STORAGE requires BOARD=dp5 DP5_X11=1" >&2; exit 2; }
@@ -144,28 +150,29 @@ do_kernel() {
                     "${CROSS_COMPILE}readelf" -h "$X11_OUT/$app" | grep -q 'big endian'
                     "${CROSS_COMPILE}readelf" -h "$X11_OUT/$app" | grep -q 'sh4a-nofpu'
                 done
-                if [ "${DP5_X11_STORAGE:-0}" = 1 ]; then
-                    # Keep executable text file-backed; never copy it to rootfs.
-                    mkdir -p "$OUT/storage/DP5X11"
-                    install -m 0755 "$X11_OUT/ccomp-x11" "$OUT/storage/DP5X11/CCSERVER.BIN"
-                    install -m 0755 "$X11_OUT/ccapps" "$OUT/storage/DP5X11/CCAPPS.BIN"
-                    (cd "$OUT/storage/DP5X11" && sha256sum CCSERVER.BIN CCAPPS.BIN > SHA256.TXT)
-                    if [ -d "$X11_OUT/licenses" ]; then
-                        cp -a "$X11_OUT/licenses" "$OUT/storage/"
-                    fi
-                    cat >> "$INITRAMFS_SRC" <<EOF
+                # BusyBox, TinyX and Xlib all live on the mounted filesystem.
+                mkdir -p "$OUT/storage/DP5X11"
+                install -m 0755 "$X11_OUT/ccomp-x11" "$OUT/storage/DP5X11/CCSERVER.BIN"
+                install -m 0755 "$X11_OUT/ccapps" "$OUT/storage/DP5X11/CCAPPS.BIN"
+                install -m 0755 "$DP5_BUSYBOX" "$OUT/storage/DP5X11/BUSYBOX.BIN"
+                (cd "$OUT/storage/DP5X11" && sha256sum CCSERVER.BIN CCAPPS.BIN BUSYBOX.BIN > SHA256.TXT)
+                if [ -d "$X11_OUT/licenses" ]; then
+                    cp -a "$X11_OUT/licenses" "$OUT/storage/"
+                fi
+                "${CROSS_COMPILE}gcc" -Os -static -ffunction-sections -fdata-sections -Wl,--gc-sections \
+                    "$HERE/rootfs-dp5/storage-init.c" -o "$OUT/storage-init"
+                "${CROSS_COMPILE}strip" -s "$OUT/storage-init"
+                # Preserve the symlinks, but replace both ramfs executable files.
+                sed -i '/^file \/bin\/busybox /d; /^file \/init /d' "$INITRAMFS_SRC"
+                cat >> "$INITRAMFS_SRC" <<EOF
 dir /apps 0755 0 0
+file /init $OUT/storage-init 0755 0 0
+file /init-stage2 $HERE/rootfs-dp5/init 0755 0 0
+slink /bin/busybox /apps/DP5X11/BUSYBOX.BIN 0777 0 0
 slink /bin/ccomp-x11 /apps/DP5X11/CCSERVER.BIN 0777 0 0
 slink /bin/ccapps /apps/DP5X11/CCAPPS.BIN 0777 0 0
 file /bin/x11-mount $HERE/rootfs-dp5/x11-mount 0755 0 0
 EOF
-                else
-                    [ "${DP5_EXQLEM:-0}" = 1 ] && [ "${DP5_USB_NET:-0}" = 1 ]
-                    cat >> "$INITRAMFS_SRC" <<EOF
-file /bin/ccomp-x11 $X11_OUT/ccomp-x11 0755 0 0
-file /bin/ccapps $X11_OUT/ccapps 0755 0 0
-EOF
-                fi
                 cat >> "$INITRAMFS_SRC" <<EOF
 dir /tmp 01777 0 0
 slink /bin/catwm ccapps 0777 0 0
@@ -246,19 +253,8 @@ EOF
     fi
     if [ "$BOARD" = dp5 ] && [ "${DP5_X11:-0}" = 1 ]; then
         "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT/kbuild" "$OUT/kbuild/.config" "$HERE/configs/dp5-x11.fragment" > /dev/null
-        # Storage-backed profile reserves LCD and DMA within its eight MiB.
-        if [ "${DP5_X11_STORAGE:-0}" = 1 ]; then
-            "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT/kbuild" "$OUT/kbuild/.config" "$HERE/configs/dp5-x11-storage.fragment" > /dev/null
-            DP5_X11_RAM=8
-        else
-            [ "${DP5_EXQLEM:-0}" = 1 ] || { echo "Embedded X11 bring-up requires DP5_EXQLEM=1" >&2; exit 1; }
-        fi
-        case "${DP5_X11_RAM:-14}" in
-            8) x11_ram=0x00800000 ;;
-            14) x11_ram=0x00e00000 ;;
-            *) echo "DP5_X11_RAM must be 8 or 14" >&2; exit 1 ;;
-        esac
-        "$KSRC/scripts/config" --file "$OUT/kbuild/.config" --set-val MEMORY_SIZE "$x11_ram"
+        "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT/kbuild" "$OUT/kbuild/.config" "$HERE/configs/dp5-x11-storage.fragment" > /dev/null
+        "$KSRC/scripts/config" --file "$OUT/kbuild/.config" --set-val MEMORY_SIZE 0x00800000
     fi
     echo "CONFIG_INITRAMFS_SOURCE=\"$INITRAMFS_SRC\"" >> "$OUT/kbuild/.config"
     if [ "$BOARD" = dp5 ] && [ "${DP5_EXQLEM:-0}" = 1 ]; then
@@ -280,7 +276,7 @@ EOF
             grep -Fx "CONFIG_$option=y" "$OUT/kbuild/.config"
         done
         grep -Fx CONFIG_MEMORY_SIZE=0x00800000 "$OUT/kbuild/.config"
-        ! grep -Eq "^file /bin/(ccapps|ccomp-x11) " "$INITRAMFS_SRC" || exit 1
+        ! grep -Eq "^file /bin/(busybox|ccapps|ccomp-x11) " "$INITRAMFS_SRC" || exit 1
     fi
     make O="$OUT/kbuild" -j"$(nproc)" vmlinux
     "${CROSS_COMPILE}objcopy" -O binary -R .note -R .comment -S "$OUT/kbuild/vmlinux" "$OUT/vmlinux.bin"

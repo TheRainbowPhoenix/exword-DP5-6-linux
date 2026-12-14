@@ -5,8 +5,8 @@
 # PID 1 が終わると panic するので、sh が終わったら起動し直す。sh は /dev/ttyDP0 を開いて制御端末にする
 # (setsid で新しいセッションを作ってから開くと、そのセッションの制御端末になる。Ctrl-C のキーが効く)。
 export PATH=/bin
-mount -t proc proc /proc
-mount -t devtmpfs devtmpfs /dev
+[ -r /proc/cmdline ] || mount -t proc proc /proc
+[ -c /dev/ttyDP0 ] || mount -t devtmpfs devtmpfs /dev
 echo
 echo "=== DATAPLUS 5 Linux (BusyBox sh) ==="
 uname -a

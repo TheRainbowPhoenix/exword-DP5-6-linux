@@ -6,15 +6,26 @@ from PIL import ImageChops
 def verify_x11(qmp,out,glyphs,wait_console):
     for k in "startx":qmp.press(k,.22)
     qmp.press("ret",.3)
-    deadline=time.monotonic()+90
+    # XQueryTree and XGetInputFocus from a real client prove two tiles.
+    # Pixel colors alone are not a reliable readiness predicate.
+    deadline=time.monotonic()+120
+    last=None
     while time.monotonic()<deadline:
-        base=qmp.shot(out,"x11-desktop")
-        # Actual CATWM focus and unfocus border pixels, not custom UI colors.
-        a=base.getpixel((4,4));b=base.getpixel((318,4))
-        if max(abs(x-y) for x,y in zip(a,(82,113,132)))<15 and max(abs(x-y) for x,y in zip(b,(41,186,165)))<15:
+        state=qmp.console(out,glyphs)
+        if state!=last:
+            print("X11 startup console:\n"+state,flush=True)
+            last=state
+        if "X11 START FAILED" in state or "Out of memory" in state:
+            qmp.shot(out,"x11-start-failed")
+            raise RuntimeError("guest reported X11 startup failure")
+        if "X11 DESKTOP READY" in state:
+            qmp.shot(out,"x11-desktop")
             break
-        time.sleep(.5)
-    else:raise RuntimeError("two native st tiles not visible")
+        time.sleep(1)
+    else:
+        qmp.shot(out,"x11-start-timeout")
+        (out/"x11-start-timeout.txt").write_text(last or "")
+        raise RuntimeError("X11 client geometry never became ready")
     time.sleep(3)
     base=qmp.shot(out,"x11-desktop")
     time.sleep(.5)

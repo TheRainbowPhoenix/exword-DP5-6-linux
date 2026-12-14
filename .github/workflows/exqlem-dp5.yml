@@ -187,100 +187,19 @@ jobs:
           ref: 223909e008bae6fce33cc1ad72e8480fc36805ca
           path: build/x11-src/st
           persist-credentials: false
-      - name: Build DP5 Linux kernel
-        run: |
-          DP5_EXQLEM=1 DP5_USB_NET=1 DP5_X11=1 BOARD=dp5 DP5_CMDLINE="console=ttyDP0 rdinit=/init exqlem.test=1 dp5.x11=1" bash linux/build.sh kernel
-          grep -Fx CONFIG_SH_DP5_EXQLEM=y build/linux/out-dp5/kbuild/.config
-          grep -Fx CONFIG_BOOT_LINK_OFFSET=0x00800000 build/linux/out-dp5/kbuild/.config
-          grep -Fx CONFIG_MEMORY_SIZE=0x00e00000 build/linux/out-dp5/kbuild/.config
-          grep -Fx CONFIG_FUTEX=y build/linux/out-dp5/kbuild/.config
-          grep -Fx CONFIG_PROC_PAGE_MONITOR=y build/linux/out-dp5/kbuild/.config
-          grep -Fx CONFIG_VI=y build/linux/busybox-dp5/busybox.config
-          grep -Fx CONFIG_SYSVIPC=y build/linux/out-dp5/kbuild/.config
-          grep -Fx CONFIG_INET=y build/linux/out-dp5/kbuild/.config
-          grep -Fx CONFIG_POSIX_TIMERS=y build/linux/out-dp5/kbuild/.config
-          grep -Fx CONFIG_COMPAT_32BIT_TIME=y build/linux/out-dp5/kbuild/.config
-          # Ensure alarm and interval timers are implementations, not the
-          # weak ENOSYS aliases from kernel/time/posix-stubs.c.
-          awk '
-            $3 == "sys_ni_syscall" { ni=$1 }
-            $3 == "sys_setitimer" && $2 == "T" { it=$1 }
-            $3 == "sys_alarm" && $2 == "T" { alarm=$1 }
-            $3 == "sys_nanosleep_time32" && $2 == "T" { sleep32=$1 }
-            END { exit !(ni && it && alarm && sleep32 && ni != it && ni != alarm && ni != sleep32) }
-          ' build/linux/out-dp5/kbuild/System.map
-          grep -Fx CONFIG_NETDEVICES=y build/linux/out-dp5/kbuild/.config
-          grep -Fx CONFIG_UNIX98_PTYS=y build/linux/out-dp5/kbuild/.config
-          grep -Fx CONFIG_HTTPD=y build/linux/busybox-dp5/busybox.config
-          grep -Fx CONFIG_FEATURE_HTTPD_CGI=y build/linux/busybox-dp5/busybox.config
-          grep -Fx CONFIG_TELNETD=y build/linux/busybox-dp5/busybox.config
-          grep -Fx CONFIG_FEATURE_DEVPTS=y build/linux/busybox-dp5/busybox.config
-          grep -Fx CONFIG_FEATURE_SH_MATH=y build/linux/busybox-dp5/busybox.config
-          for option in IFCONFIG FEATURE_IFCONFIG_STATUS IP FEATURE_IP_ADDRESS FEATURE_IP_ROUTE ROUTE PING FEATURE_FANCY_PING NSLOOKUP FEATURE_NSLOOKUP_BIG TELNET NC_EXTRA WGET FEATURE_WGET_TIMEOUT TIMEOUT NETSTAT; do
-            grep -Fx "CONFIG_$option=y" build/linux/busybox-dp5/busybox.config
-          done
-          cross=build/linux/out-br/host/bin/sh4aeb-buildroot-linux-musl-
-          "${cross}nm" -n build/linux/out-dp5/kbuild/arch/sh/boot/compressed/vmlinux > build/exqlem-loader/compressed.nm
-          python3 loader-dp5/scripts/check_layout.py --exqlem \
-            --zimage build/linux/out-dp5/zImage --nm build/exqlem-loader/compressed.nm
-          python3 - <<'PY'
-          from pathlib import Path
-          symbols = {p[2]: int(p[0], 16) for l in Path('build/linux/out-dp5/kbuild/System.map').read_text().splitlines() if len(p := l.split()) == 3}
-          end = symbols['_end'] & 0x1fffffff
-          print(f'Kernel end: 0x{end:08x}, compressed image starts at 0x0c800000, LCD at 0x0cf00000')
-          assert end <= 0x0c800000, 'Expanded Linux kernel overlaps compressed image'
-          PY
-      - name: Assemble flat DP5LP install package
-        run: |
-          python3 loader-dp5/scripts/mkpkg_htm.py write build/package/DP5LP
-          python3 loader-dp5/scripts/mkpkg_htm.py check build/package/DP5LP
-          touch build/package/DP5LP/fileinfo.cji
-          cp build/exqlem-loader/dp5ld.d01 build/package/DP5LP/
-          cp build/linux/out-dp5/zImage build/package/DP5LP/dp5kern.bin
-          sha256sum build/package/DP5LP/*
-      - name: Retain installable DP5LP add-in (before QEMU)
-        if: always() && hashFiles('build/package/DP5LP/dp5ld.d01', 'build/package/DP5LP/dp5kern.bin') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: DP5LP-ExQlem-only
-          path: build/package/
-          if-no-files-found: error
-      - name: Retain built Linux images and symbols (before QEMU)
-        if: always() && hashFiles('build/linux/out-dp5/zImage') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: DP5-Linux-kernel-images
-          path: |
-            build/linux/out-dp5/zImage
-            build/linux/out-dp5/vmlinux.bin
-            build/linux/out-dp5/kbuild/vmlinux
-            build/linux/out-dp5/kbuild/System.map
-            build/linux/out-dp5/kbuild/.config
-            build/linux/out-dp5/dp5-initramfs.list
-            build/linux/busybox-dp5/busybox.strip
-            build/linux/busybox-dp5/busybox.config
-            build/linux/x11-dp5/ccomp-x11
-            build/linux/x11-dp5/ccapps
-            build/linux/x11-dp5/*.elf.txt
-            build/linux/x11-dp5/licenses/
-            build/exqlem-loader/dp5ld.elf
-            build/exqlem-loader/dp5ld.dis
-            build/exqlem-loader/compressed.nm
-          include-hidden-files: true
-          if-no-files-found: error
       - name: Build storage-backed X11 with eight MiB guest RAM
         run: |
           set -euo pipefail
           out="$PWD/build/linux/out-dp5-storage"
-          # 2560 KiB FAT / 4 KiB = 640 logical clusters, 22 Fugue sectors.
+          # 2880 KiB FAT / 4 KiB = 720 logical clusters, 24 Fugue sectors.
           DP5_EXQLEM=1 DP5_X11=1 DP5_X11_STORAGE=1 DP5_X11_RAM=8 BOARD=dp5 \
-            OUT="$out" DP5_X11_PREBUILT="$PWD/build/linux/x11-dp5" \
-            DP5_CMDLINE="console=ttyDP0 rdinit=/init exqlem.test=1 dp5.x11=1 dp5.fugue_fixture=0x0cc00000,22 dp5.apps=/dev/dp5fugue" \
+            OUT="$out" \
+            DP5_CMDLINE="console=ttyDP0 rdinit=/init exqlem.test=1 dp5.x11=1 dp5.fugue_fixture=0x0cc00000,24 dp5.apps=/dev/dp5fugue" \
             bash linux/build.sh kernel
           grep -Fx CONFIG_MEMORY_SIZE=0x00800000 "$out/kbuild/.config"
           grep -Fx CONFIG_SH_DP5_STORAGE=y "$out/kbuild/.config"
           ! grep -Fx CONFIG_INET=y "$out/kbuild/.config"
-          ! grep -Eq '^file /bin/(ccapps|ccomp-x11) ' "$out/dp5-initramfs.list"
+          ! grep -Eq '^file /bin/(busybox|ccapps|ccomp-x11) ' "$out/dp5-initramfs.list"
           cross=build/linux/out-br/host/bin/sh4aeb-buildroot-linux-musl-
           "${cross}nm" -n "$out/kbuild/arch/sh/boot/compressed/vmlinux" > "$out/compressed.nm"
           python3 loader-dp5/scripts/check_layout.py --exqlem --zimage "$out/zImage" --nm "$out/compressed.nm"
@@ -290,12 +209,14 @@ jobs:
           symbols = {p[2]: int(p[0], 16) for l in Path(sys.argv[1]).read_text().splitlines() if len(p := l.split()) == 3}
           assert (symbols['_end'] & 0x1fffffff) <= 0x0c7a0000, 'Kernel overlaps in-budget VRAM'
           PY
-          mkfs.fat -C -F 12 "$out/fat.img" 2560
+          mkfs.fat -C -F 12 "$out/fat.img" 2880
           mmd -i "$out/fat.img" ::DP5X11
           mcopy -i "$out/fat.img" "$out/storage/DP5X11/"* ::DP5X11/
-          test "$(python3 tools/mk_dp5_fugue_fixture.py "$out/fat.img" "$out/fugue-fixture.bin")" = 22
-          mkdir -p build/package-storage
-          cp -a build/package/DP5LP build/package-storage/
+          test "$(python3 tools/mk_dp5_fugue_fixture.py "$out/fat.img" "$out/fugue-fixture.bin")" = 24
+          python3 loader-dp5/scripts/mkpkg_htm.py write build/package-storage/DP5LP
+          python3 loader-dp5/scripts/mkpkg_htm.py check build/package-storage/DP5LP
+          touch build/package-storage/DP5LP/fileinfo.cji
+          cp build/exqlem-loader/dp5ld.d01 build/package-storage/DP5LP/
           cp "$out/zImage" build/package-storage/DP5LP/dp5kern.bin
           wc -c "$out/zImage" "$out/storage/DP5X11/"*.BIN
       - name: Retain eight-MiB storage artifacts
@@ -309,6 +230,9 @@ jobs:
             build/linux/out-dp5-storage/kbuild/System.map
             build/linux/out-dp5-storage/compressed.nm
             build/linux/out-dp5-storage/dp5-initramfs.list
+            build/linux/out-dp5-storage/storage-init
+            build/linux/x11-dp5/*.elf.txt
+            build/linux/busybox-dp5/busybox.config
             build/linux/out-dp5-storage/storage/
             build/linux/out-dp5-storage/fugue-fixture.bin
             build/package-storage/
@@ -321,8 +245,6 @@ jobs:
       - name: Prepare cached DP5 emulator image
         uses: ./.github/actions/prepare-dp5-exqlem
       - name: Boot native X11 from synthetic Fugue on eight MiB
-        id: storage-boot
-        continue-on-error: true
         run: |
           set -euo pipefail
           rom=$(find artifacts/fixture -type f -name ROM32A.BIN -print -quit)
@@ -339,35 +261,19 @@ jobs:
           name: DP5-X11-8MiB-storage-boot-evidence
           path: build/exqlem-storage-evidence/
           if-no-files-found: warn
-      - name: Boot stock Library and native TinyX CATWM desktop
-        run: |
-          set -euo pipefail
-          rom=$(find artifacts/fixture -type f -name ROM32A.BIN -print -quit)
-          : "${rom:?ROM32A.BIN missing from stock fixture}"
-          test -s "$(dirname "$(dirname "$rom")")/store/DRV0/admini.inf"
-          python3 -u tools/exqlem_boot.py \
-            --image "$EXQLEM_RUNTIME_IMAGE" \
-            --fixture "$(dirname "$(dirname "$rom")")" \
-            --package build/package/DP5LP --out build/exqlem-evidence \
-            --x11
-      - name: Enforce eight-MiB storage regression
-        if: always() && steps.storage-boot.outcome == 'failure'
-        run: |
-          echo "8 MiB storage-backed desktop did not pass; inspect separate evidence"
-          exit 1
       - name: Upload boot evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: DP5-ExQlem-boot-evidence
           path: |
-            build/exqlem-evidence/
+            build/exqlem-storage-evidence/
             artifacts/exqlem-image-digests.json
             build/exqlem-loader/
             build/linux/busybox-dp5/build.log
             build/linux/busybox-dp5/config.log
             build/linux/x11-dp5/*.log
-            build/linux/out-dp5/kbuild/.config
+            build/linux/out-dp5-storage/kbuild/.config
           if-no-files-found: warn
 
   loader-handoff:

@@ -5,7 +5,7 @@ from PIL import ImageChops
 
 PAGES = ("1234567890.,/-\\:;?=+!@#$%^&*()",
          "1234567890[]{}<>|'\"\x60_%~!@#$^&*")
-C_SOURCE = '#include <stdio.h>\nint main(void){puts("Hello world");return 0;}\n'
+C_SOURCE = '#include <stdio.h>\nint flag=1;\nint zero;\nint main(void){if(flag&&!zero)puts("Hello world");return 0;}\n'
 
 class TouchTyper:
     def __init__(self,qmp):

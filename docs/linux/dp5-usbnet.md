@@ -39,3 +39,12 @@ For manual Linux hosts with CDC ECM support, configure the new USB
 interface with 192.168.77.1/24, then curl http://192.168.77.2:8080/cgi-bin/probe?hello.
 No DHCP, IPv6 or SSH yet. The driver is deliberately scoped to the
 emulated controller's FIFO semantics, not a fully generic USB gadget.
+
+The first successful networking build (run 49202485009) boots the stock
+add-in, preserves all C/Java tests, enumerates CDC ECM and binds the real
+runner vhci/cdc_ether interfaces. Its original host test raced udev's
+usb0 -> enx name change. The harness now matches driver/MAC/ifindex and
+moves the settled interface into the isolated namespace with a stable name.
+ICMP tests cover 56, 470 and 1200 bytes of payload: the 470-byte case
+crosses the exact 512-byte Ethernet/USB packet boundary (including host
+padding and guest ZLP); 1200 bytes requires multiple USB packets.

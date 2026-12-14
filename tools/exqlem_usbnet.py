@@ -23,9 +23,16 @@ def free_port():
 
 
 def interfaces():
-    return {p.name for p in Path("/sys/class/net").iterdir()
-            if (p / "device/driver").is_symlink() and
-            (p / "device/driver").resolve().name == "cdc_ether"}
+    found = {}
+    for p in Path("/sys/class/net").iterdir():
+        try:
+            if ((p / "device/driver").resolve(strict=True).name == "cdc_ether" and
+                    (p / "address").read_text().strip() == "02:00:00:00:77:01"):
+                found[int((p / "ifindex").read_text())] = p.name
+        except (FileNotFoundError, OSError):
+            # udev can rename usb0 to enx... while sysfs is being scanned.
+            continue
+    return found
 
 
 def telnet_probe(token):
@@ -112,7 +119,7 @@ def verify_usbnet(port, usbip, tools, out, start_telnet):
             raise RuntimeError(f"{cmd}: {result.returncode}: {result.stdout}")
         return result.stdout
 
-    baseline = interfaces()
+    baseline = set(interfaces())
     ns = "dp5-usb-" + str(os.getpid())
     bridge = None
     attached = False
@@ -144,26 +151,43 @@ def verify_usbnet(port, usbip, tools, out, start_telnet):
         run(usbip, "list", "-r", "127.0.0.1")
         run("sudo", usbip, "attach", "-r", "127.0.0.1", "-b", "1-1")
         attached = True
-        deadline = time.monotonic() + 30
-        while True:
-            new = interfaces() - baseline
-            if len(new) == 1:
-                iface = new.pop()
-                break
-            if len(new) > 1 or time.monotonic() >= deadline:
-                raise RuntimeError(f"expected one new cdc_ether interface, got {new}")
-            time.sleep(.5)
         run("lsusb", "-t")
         run("sudo", usbip, "port")
-        run("ip", "-details", "link", "show", "dev", iface)
         run("sudo", "ip", "netns", "add", ns)
         ns_created = True
-        run("sudo", "ip", "link", "set", iface, "netns", ns)
+        # The host may rename usb0 to enx020000007701 asynchronously.
+        # Identify this device by its live cdc_ether driver, MAC and ifindex,
+        # not a transient name. Settle udev, then move and rename atomically.
+        run("sudo", "udevadm", "settle", "--timeout=15", timeout=20)
+        deadline = time.monotonic() + 30
+        previous = None
+        iface = "dp5usb0"
+        while time.monotonic() < deadline:
+            new = {i: name for i, name in interfaces().items() if i not in baseline}
+            if len(new) > 1:
+                raise RuntimeError(f"multiple new matching cdc_ether interfaces: {new}")
+            if len(new) == 1 and new == previous:
+                original = next(iter(new.values()))
+                try:
+                    run("sudo", "ip", "link", "set", "dev", original,
+                        "netns", ns, "name", iface)
+                    break
+                except RuntimeError as exc:
+                    if not any(msg in str(exc) for msg in ("Cannot find device", "does not exist")):
+                        raise
+            previous = new
+            time.sleep(.5)
+        else:
+            raise RuntimeError("no stable new cdc_ether interface")
         prefix = ("sudo", "ip", "netns", "exec", ns)
+        link = run(*prefix, "ip", "-details", "link", "show", "dev", iface)
+        assert "02:00:00:00:77:01" in link, link
         run(*prefix, "ip", "addr", "add", HOST_IP + "/24", "dev", iface)
         run(*prefix, "ip", "link", "set", iface, "up")
         run(*prefix, "ip", "route", "get", GUEST_IP)
-        run(*prefix, "ping", "-I", iface, "-c", "3", "-W", "5", GUEST_IP, timeout=25)
+        for payload in (56, 470, 1200):
+            run(*prefix, "ping", "-I", iface, "-c", "3", "-W", "5",
+                "-s", str(payload), GUEST_IP, timeout=25)
         nonce = secrets.token_hex(16)
         body = run(*prefix, "curl", "--noproxy", "*", "--interface", iface,
                    "--fail", "--silent", "--show-error", "--max-time", "25",
@@ -184,7 +208,8 @@ def verify_usbnet(port, usbip, tools, out, start_telnet):
         (out / "usbnet-verified.json").write_text(json.dumps({
             "transport": "SH7305 USB device FIFO -> USB/IP -> native Linux cdc_ether",
             "host": HOST_IP, "guest": GUEST_IP, "interface": iface,
-            "ping": "passed", "http_nonce": nonce, "http": "passed",
+            "ping": "passed", "ping_payloads": [56, 470, 1200],
+            "http_nonce": nonce, "http": "passed",
             "telnet": "passed", "telnet_token": token}, indent=2))
         print("DP5 USB CDC ETHERNET ICMP TCP HTTP AND TELNET PASS", flush=True)
     finally:

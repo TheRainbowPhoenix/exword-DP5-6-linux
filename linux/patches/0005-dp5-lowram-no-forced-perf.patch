@@ -77,3 +77,32 @@
  
  /*
   * kprobe-based event tracer support
+--- a/arch/sh/kernel/traps.c
++++ b/arch/sh/kernel/traps.c
+@@ -146,6 +146,26 @@
+ 	force_sig(SIGTRAP);
+ }
+ 
++#ifndef CONFIG_HAVE_HW_BREAKPOINT
++/*
++ * Both SH exception tables reference this entry even without perf/UBC.
++ * Unlike a generic TRAPA, a UBC exception need not advance the PC:
++ * do not rewind it or access instruction memory here.
++ */
++BUILD_TRAP_HANDLER(breakpoint)
++{
++	unsigned long ex = lookup_exception_vector();
++	TRAP_HANDLER_DECL;
++
++	if (notify_die(DIE_BREAKPOINT, "breakpoint", regs, 0, ex,
++		       SIGTRAP) == NOTIFY_STOP)
++		return;
++
++	die_if_kernel("unexpected breakpoint", regs, ex);
++	force_sig(SIGTRAP);
++}
++#endif
++
+ /*
+  * Special handler for BUG() traps.
+  */

@@ -256,3 +256,15 @@ Normal ptrace remains, hardware single-step is not available in lowram.
 are extracted to artifacts/exqlem-usb-tools (not the older exqlem-src path).
 Its physical compressed kernel (1,335,328 bytes) exceeds the existing
 loader staging check; no loader safety boundary is relaxed.
+
+CI 49334342011 compiled both 4 MiB configurations but failed the final
+link: debugtraps.S and cpu/sh3/ex.S unconditionally reference
+breakpoint_trap_handler, previously supplied by perf-dependent
+hw_breakpoint.o. Supply a fallback in always-built traps.c only when
+HAVE_HW_BREAKPOINT is disabled. Preserve the existing die notifier,
+deliver SIGTRAP for unhandled user traps, and report unhandled kernel
+traps as fatal instead of returning to a faulting instruction. Do not
+rewind the PC as for software TRAPA, since the UBC vector uses the same
+handler. Full profiles retain the original hardware breakpoint handler.
+This fixes the identified missing symbol without restoring perf or
+removing IPv4; full native linking and boot remain CI validation gates.

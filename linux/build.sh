@@ -193,6 +193,16 @@ do_kernel() {
                         "$HERE/rootfs-dp5/usb-probe.c" -o "$OUT/storage/DP5X11/USBPROBE.BIN"
                     "${CROSS_COMPILE}strip" -s "$OUT/storage/DP5X11/USBPROBE.BIN"
                 fi
+                if [ "${DP5_DESKTOP_DEV:-0}" = 1 ]; then
+                    SH4CC_OUT="$OUT/sh4cc"
+                    SH4CC_SRC="$TOP/third_party/sh4cc/linux"
+                    bash "$TOP/tools/build-sh4cc-linux.sh" "$CROSS_COMPILE" "$SH4CC_OUT"
+                    install -m 0755 "$SH4CC_OUT/sh4cc" "$OUT/storage/DP5X11/SH4CC.BIN"
+                    install -m 0755 "$SH4CC_OUT/shlink" "$OUT/storage/DP5X11/SHLINK.BIN"
+                    install -m 0644 "$SH4CC_OUT/linuxrt.obj" "$OUT/storage/DP5X11/LINUXRT.OBJ"
+                    install -m 0755 "$SH4CC_SRC/cc" "$OUT/storage/DP5X11/CC.SH"
+                    cp -a "$SH4CC_SRC/include" "$OUT/storage/DP5X11/INCLUDE"
+                fi
                 (cd "$OUT/storage/DP5X11" && sha256sum *.BIN > SHA256.TXT)
                 if [ -d "$X11_OUT/licenses" ]; then
                     cp -a "$X11_OUT/licenses" "$OUT/storage/"
@@ -231,9 +241,21 @@ slink /bin/st ccapps 0777 0 0
 file /bin/x11-vi-test $HERE/rootfs-dp5/x11-vi-test 0755 0 0
 file /bin/x11-memory $HERE/rootfs-dp5/x11-memory 0755 0 0
 slink /bin/xprobe ccapps 0777 0 0
+slink /bin/dp5-launcher ccapps 0777 0 0
 file /bin/startx $HERE/rootfs-dp5/startx 0755 0 0
 slink /bin/ccomp startx 0777 0 0
 EOF
+                if [ "${DP5_DESKTOP_DEV:-0}" = 1 ]; then
+                    cat >> "$INITRAMFS_SRC" <<EOF
+slink /bin/sh4cc /apps/dp5x11/sh4cc.bin 0777 0 0
+slink /bin/shlink /apps/dp5x11/shlink.bin 0777 0 0
+slink /bin/cc /apps/dp5x11/cc.sh 0777 0 0
+slink /include /apps/dp5x11/include 0777 0 0
+dir /lib 0755 0 0
+dir /lib/sh4cc 0755 0 0
+slink /lib/sh4cc/linuxrt.obj /apps/dp5x11/linuxrt.obj 0777 0 0
+EOF
+                fi
             elif [ "${DP5_EXQLEM:-0}" = 1 ]; then
                 SH4CC_OUT="$LX/sh4cc-dp5"
                 SH4CC_SRC="$TOP/third_party/sh4cc/linux"

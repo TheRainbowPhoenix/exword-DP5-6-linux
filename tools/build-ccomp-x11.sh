@@ -220,9 +220,10 @@ test -s "$lib"
 "$cc" -std=gnu11 -Os -ffunction-sections -fdata-sections "${format_flags[@]}" -I"$tiny/include" -I"$board" -I"$azur" -I"$src" \
     "$src/server.c" "$azur/azrp.c" "$lib" -o "$out/ccomp-x11" "${link[@]}" -lm
 # One statically linked Xlib shared by all three processes via the same ELF.
-for client in xprobe; do
+for client in xprobe dp5-launcher; do
+    entry=${client//-/_}
     "$cc" -std=gnu11 -Os -ffunction-sections -fdata-sections "${client_cflags[@]}" \
-        -Dmain="${client}_main" -c "$src/$client.c" -o "$out/$client.o"
+        -Dmain="${entry}_main" -c "$src/$client.c" -o "$out/$client.o"
 done
 "$cc" -std=gnu11 -Os -ffunction-sections -fdata-sections -Werror=implicit-function-declaration "${client_cflags[@]}" \
     -Dmain=catwm_main -c "$out/catwm-src/catwm.c" -o "$out/catwm.o"
@@ -232,9 +233,9 @@ cp "$st/st.c" "$st/config.def.h" "$st/LICENSE" "$out/st-src/"
 python3 "$src/patch-st.py" "$out/st-src"
 "$cc" -std=gnu99 -D_DEFAULT_SOURCE -DVERSION='"0.0-dp5"' -Os -ffunction-sections -fdata-sections "${client_cflags[@]}" \
     -Dmain=st_main -c "$out/st-src/st.c" -o "$out/st.o"
-"$cc" -std=gnu11 -Os "$src/ccapps.c" "$out"/{catwm,st,xprobe}.o \
+"$cc" -std=gnu11 -Os "$src/ccapps.c" "$out"/{catwm,st,xprobe,dp5-launcher}.o \
     -o "$out/ccapps" "${link[@]}" "${client_libs[@]}" -lutil
-for n in catwm st xprobe; do ln -sf ccapps "$out/$n"; done
+for n in catwm st xprobe dp5-launcher; do ln -sf ccapps "$out/$n"; done
 if [ "$1" != --host-only ]; then
     for n in ccomp-x11 ccapps; do
         "${cc%gcc}nm" -n "$out/$n" > "$out/$n.sym.txt"

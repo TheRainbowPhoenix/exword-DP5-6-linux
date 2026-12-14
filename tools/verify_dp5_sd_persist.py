@@ -22,7 +22,7 @@ def check_writable_extents(old, new, data_start, data_count, swap=False):
     assert old[end:] == new[end:], "sectors beyond swap changed"
 
 
-def verify(original, written, swap=False):
+def verify(original, written, swap=False, dev=False):
     old = original.read_bytes()
     new = written.read_bytes()
     assert len(old) == len(new) and old[:512] == new[:512], "MBR modified"
@@ -46,6 +46,16 @@ def verify(original, written, swap=False):
             hashes[name] = hashlib.sha256(after).hexdigest()
         assert extract(written, data_start, "PROOF.BIN", tmp / "proof.bin") == bytes(8192)
         assert extract(written, data_start, "PROOF.TXT", tmp / "proof.txt") == b"DP5 persistent storage\n"
+        if dev:
+            from exqlem_desktop_dev import C_SOURCE
+            source=extract(written,data_start,"HELLO.C",tmp/"hello.c")
+            assert source==C_SOURCE.encode(), source
+            assert extract(written,data_start,"HELLO.TXT",tmp/"hello.txt")==b"Hello world\n"
+            binary=extract(written,data_start,"HELLO.ELF",tmp/"hello.elf")
+            assert binary[:6]==b"\x7fELF\x01\x02" and binary[18:20]==b"\x00\x2a", "not a native big-endian SH ELF"
+            subprocess.run(["python3",str(Path(__file__).with_name("check_sh4cc_elf.py")),str(tmp/"hello.elf")],check=True)
+            assert extract(written,data_start,"F1.TXT",tmp/"f1.txt")==b"new\n"
+            print("DP5 TOUCH VI NATIVE SH4CC HELLO ELF AND F1 FILE PASS")
     return {"data_partition_lba":data_start, "proof_bytes":8192,
             "application_sha256":hashes, "persistent_file_verified":True,
             "swap_partition_allowed":swap}
@@ -55,6 +65,7 @@ if __name__ == "__main__":
     p.add_argument("original",type=Path)
     p.add_argument("written",type=Path)
     p.add_argument("--swap", action="store_true", help="allow only partition 3 swap payload writes")
+    p.add_argument("--dev", action="store_true", help="require touchscreen-generated native C proof")
     a=p.parse_args()
-    print(json.dumps(verify(a.original,a.written,swap=a.swap),indent=2))
+    print(json.dumps(verify(a.original,a.written,swap=a.swap,dev=a.dev),indent=2))
     print("DP5 SD HOST PERSISTENCE PASS")

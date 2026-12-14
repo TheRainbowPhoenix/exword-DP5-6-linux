@@ -39,7 +39,7 @@ def wait_idle(qmp, out, settle=3.0, timeout=30):
     raise RuntimeError("X11 display did not settle into a static desktop")
 
 
-def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8,network_probe=None,sd_swap=False):
+def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8,network_probe=None,sd_swap=False,desktop_dev=False):
     # Replacing the interactive ash frees its stack, page tables and heap.
     # PID 1 already respawns the console shell when startx exits.
     command = "exec startx" if ram_mib <= 5 or network_probe is not None else "startx"
@@ -101,7 +101,16 @@ def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8,network_probe=None,sd_swap=
     finally:qmp.key("shift",False)
     time.sleep(3)
     qmp.shot(out,"x11-vi-saved")
-    qmp.press("f12",key_gap,hold=key_hold);qmp.press("right",key_gap,hold=key_hold);qmp.press("ret",key_gap,hold=key_hold)
+    if desktop_dev:
+        from exqlem_desktop_dev import verify_desktop_dev
+        verify_desktop_dev(qmp,out)
+    # Baseline keyboard-navigation quit: desktop-dev leaves panel closed
+    # and explicitly resets the selection to ESC with a touch beforehand.
+    if desktop_dev:
+        qmp.press("f12",key_gap,hold=key_hold)
+        qmp.touch(495,304)
+    else:
+        qmp.press("f12",key_gap,hold=key_hold);qmp.press("right",key_gap,hold=key_hold);qmp.press("ret",key_gap,hold=key_hold)
     def complete(text):
         return all(s in text for s in ("CCOMP X11 EXIT OK","CCOMP X11 CATWM GEOMETRY PASS",
                                         "X11 VI FILE PASS","CCOMP X11 SESSION PASS"))

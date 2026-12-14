@@ -146,6 +146,7 @@ jobs:
       matrix:
         include:
           - {ram: 8, net: 0, profile: 8MiB}
+          - {ram: 8, net: 1, dev: 1, profile: 8MiB-net-desktop-dev}
           - {ram: 6, net: 0, profile: 6MiB}
           - {ram: 6, net: 1, profile: 6MiB-net}
           - {ram: 4, net: 0, profile: 4MiB-offline-diagnostic}
@@ -231,11 +232,12 @@ jobs:
           net=${{ matrix.net }}
           gc=${{ matrix.gc || 0 }}
           swap=${{ matrix.swap || 0 }}
+          dev=${{ matrix.dev || 0 }}
           swapcmd=""
           if [ "$swap" = 1 ]; then swapcmd="dp5.swap=/dev/dp5sd3"; fi
           netcmd=""
           if [ "$net" = 1 ]; then netcmd="dp5.usbnet=1 thash_entries=128 uhash_entries=128"; fi
-          DP5_EXQLEM=1 DP5_USB_NET="$net" DP5_X11=1 DP5_X11_STORAGE=1 DP5_X11_RAM="$ram" BOARD=dp5 DP5_KERNEL_GC="$gc" DP5_SWAP="$swap" \
+          DP5_EXQLEM=1 DP5_USB_NET="$net" DP5_X11=1 DP5_X11_STORAGE=1 DP5_X11_RAM="$ram" BOARD=dp5 DP5_KERNEL_GC="$gc" DP5_SWAP="$swap" DP5_DESKTOP_DEV="$dev" \
             OUT="$out" \
             DP5_CMDLINE="console=ttyDP0 rdinit=/init exqlem.test=1 dp5.x11=1 dp5.sd=1 dp5.sdprobe=1 dp5.apps=/dev/dp5sd1 dp5.sdwrite=1 dp5.data=/dev/dp5sd2 dp5.sdtest=1 coherent_pool=16K $netcmd $swapcmd" \
             bash linux/build.sh kernel
@@ -255,7 +257,7 @@ jobs:
           # FAT16 and an explicit hidden-sector count match standard MBR cards.
           mkfs.fat -C -F 16 -h 2048 "$out/fat.img" 16384
           mmd -i "$out/fat.img" ::DP5X11
-          mcopy -i "$out/fat.img" "$out/storage/DP5X11/"* ::DP5X11/
+          mcopy -s -i "$out/fat.img" "$out/storage/DP5X11/"* ::DP5X11/
           # Stock Casio firmware creates CASIO on writable cards before Linux.
           mmd -i "$out/fat.img" ::CASIO
           mkfs.fat -C -F 12 -h 34816 "$out/data.img" 4096
@@ -309,7 +311,7 @@ jobs:
           out="$PWD/build/linux/out-dp5-physical"
           ram=${{ matrix.ram }}
           BOARD=dp5 DP5_USB_NET=${{ matrix.net }} DP5_X11=1 DP5_X11_STORAGE=1 DP5_X11_RAM="$ram" DP5_EXQLEM=0 \
-            DP5_KERNEL_GC=${{ matrix.gc || 0 }} DP5_SWAP=${{ matrix.swap || 0 }} \
+            DP5_KERNEL_GC=${{ matrix.gc || 0 }} DP5_SWAP=${{ matrix.swap || 0 }} DP5_DESKTOP_DEV=${{ matrix.dev || 0 }} \
             OUT="$out" DP5_X11_PREBUILT="$PWD/build/linux/x11-dp5" \
             DP5_CMDLINE="console=ttyDP0 rdinit=/init dp5.x11=1 dp5.sd=1 dp5.apps=/dev/dp5sd1 coherent_pool=16K" \
             bash linux/build.sh kernel
@@ -372,6 +374,8 @@ jobs:
           : "${rom:?ROM32A.BIN missing from stock fixture}"
           usbargs=()
           swapargs=()
+          devargs=()
+          if [ "${{ matrix.dev || 0 }}" = 1 ]; then devargs=(--desktop-dev); fi
           if [ "${{ matrix.swap || 0 }}" = 1 ]; then swapargs=(--sd-swap); fi
           if [ "${{ matrix.net }}" = 1 ]; then
             usbargs=(--usbip "$USBIP" --usb-tools artifacts/exqlem-usb-tools)
@@ -381,14 +385,16 @@ jobs:
             --fixture "$(dirname "$(dirname "$rom")")" \
             --package build/package-storage/DP5LP --out build/exqlem-storage-evidence \
             --sd-image build/linux/out-dp5-storage/sd.img --ram-mib ${{ matrix.ram }} --x11 --sd-write-test \
-            --system-map build/linux/out-dp5-storage/kbuild/System.map "${usbargs[@]}" "${swapargs[@]}"
+            --system-map build/linux/out-dp5-storage/kbuild/System.map "${usbargs[@]}" "${swapargs[@]}" "${devargs[@]}"
       - name: Check persisted files in actual card backing image
         if: always() && hashFiles('build/exqlem-storage-evidence/sd-guest-write-pass') != ''
         run: |
           set -o pipefail
           swapargs=()
           if [ "${{ matrix.swap || 0 }}" = 1 ]; then swapargs=(--swap); fi
-          python3 tools/verify_dp5_sd_persist.py build/linux/out-dp5-storage/sd.img build/exqlem-storage-evidence/sd-persist.img "${swapargs[@]}" | tee build/exqlem-storage-evidence/sd-persistence-verified.txt
+          devargs=()
+          if [ "${{ matrix.dev || 0 }}" = 1 ]; then devargs=(--dev); fi
+          python3 tools/verify_dp5_sd_persist.py build/linux/out-dp5-storage/sd.img build/exqlem-storage-evidence/sd-persist.img "${swapargs[@]}" "${devargs[@]}" | tee build/exqlem-storage-evidence/sd-persistence-verified.txt
       - name: Retain ${{ matrix.ram }} MiB boot evidence
         if: always()
         uses: actions/upload-artifact@v4

@@ -115,10 +115,16 @@ jobs:
             sh4cc/LICENSE
       - name: Build DP5 Linux kernel
         run: |
-          DP5_EXQLEM=1 BOARD=dp5 DP5_CMDLINE="console=ttyDP0 rdinit=/init exqlem.test=1" bash linux/build.sh kernel
+          DP5_EXQLEM=1 DP5_USB_NET=1 BOARD=dp5 DP5_CMDLINE="console=ttyDP0 rdinit=/init exqlem.test=1 dp5.usbnet=1" bash linux/build.sh kernel
           grep -Fx CONFIG_SH_DP5_EXQLEM=y build/linux/out-dp5/kbuild/.config
           grep -Fx CONFIG_BOOT_LINK_OFFSET=0x00800000 build/linux/out-dp5/kbuild/.config
           grep -Fx CONFIG_MEMORY_SIZE=0x00800000 build/linux/out-dp5/kbuild/.config
+          grep -Fx CONFIG_INET=y build/linux/out-dp5/kbuild/.config
+          grep -Fx CONFIG_NETDEVICES=y build/linux/out-dp5/kbuild/.config
+          grep -Fx CONFIG_UNIX98_PTYS=y build/linux/out-dp5/kbuild/.config
+          grep -Fx CONFIG_HTTPD=y build/linux/busybox-dp5/busybox.config
+          grep -Fx CONFIG_FEATURE_HTTPD_CGI=y build/linux/busybox-dp5/busybox.config
+          grep -Fx CONFIG_TELNETD=y build/linux/busybox-dp5/busybox.config
           cross=build/linux/out-br/host/bin/sh4aeb-buildroot-linux-musl-
           "${cross}nm" -n build/linux/out-dp5/kbuild/arch/sh/boot/compressed/vmlinux > build/exqlem-loader/compressed.nm
           python3 loader-dp5/scripts/check_layout.py --exqlem \
@@ -127,8 +133,8 @@ jobs:
           from pathlib import Path
           symbols = {p[2]: int(p[0], 16) for l in Path('build/linux/out-dp5/kbuild/System.map').read_text().splitlines() if len(p := l.split()) == 3}
           end = symbols['_end'] & 0x1fffffff
-          print(f'Kernel end: 0x{end:08x}, framebuffer starts at 0x0c200000')
-          assert end <= 0x0c200000, 'Expanded Linux kernel overlaps framebuffer'
+          print(f'Kernel end: 0x{end:08x}, compressed image starts at 0x0c800000, LCD at 0x0cf00000')
+          assert end <= 0x0c800000, 'Expanded Linux kernel overlaps compressed image'
           PY
       - name: Assemble flat DP5LP install package
         run: |
@@ -176,7 +182,28 @@ jobs:
           if-no-files-found: error
       - name: Fetch released ExQlem and pinned stock ROM fixture
         uses: ./.github/actions/fetch-exqlem
-      - name: Boot stock Library and run a real Linux shell command
+      - name: Fetch pinned ExQlem USB/IP bridge
+        uses: actions/checkout@v4
+        with:
+          repository: TheRainbowPhoenix/ExQlem
+          ref: 2f57ae77b839ddbade4ef835fe96b454b4d62e8e
+          path: artifacts/exqlem-src
+          persist-credentials: false
+          sparse-checkout: exword/tools
+      - name: Install Linux USB/IP and native CDC Ethernet host driver
+        run: |
+          sudo apt-get install -y usbutils linux-tools-common linux-tools-generic iproute2 iputils-ping
+          if ! sudo modprobe vhci_hcd || ! sudo modprobe cdc_ether; then
+            sudo apt-get install -y "linux-modules-extra-$(uname -r)"
+            sudo modprobe vhci_hcd
+            sudo modprobe cdc_ether
+          fi
+          USBIP=$(find -L /usr/lib/linux-tools -type f -name usbip | sort | tail -1)
+          if [ -z "$USBIP" ]; then USBIP=$(command -v usbip); fi
+          test -x "$USBIP"
+          echo "USBIP=$USBIP" >> "$GITHUB_ENV"
+          sudo "$USBIP" port
+      - name: Boot stock Library, C/Java and native USB/IP CDC Ethernet
         run: |
           set -euo pipefail
           qemu=artifacts/exqlem/bin/qemu-system-sh4eb
@@ -190,7 +217,8 @@ jobs:
           python3 -u tools/exqlem_boot.py \
             --qemu "$qemu" --plugin "$plugin" \
             --fixture "$(dirname "$(dirname "$rom")")" \
-            --package build/package/DP5LP --out build/exqlem-evidence
+            --package build/package/DP5LP --out build/exqlem-evidence \
+            --usbip "$USBIP" --usb-tools artifacts/exqlem-src/exword/tools
       - name: Upload boot evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4

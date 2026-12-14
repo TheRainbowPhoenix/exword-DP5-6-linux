@@ -127,6 +127,10 @@ do_kernel() {
                 SH4JAVA_OUT="$LX/sh4java-dp5"
                 bash "$TOP/tools/build-sh4java-linux.sh" "$CROSS_COMPILE" "$SH4JAVA_OUT"
                 cat >> "$INITRAMFS_SRC" <<EOF
+dir /www 0755 0 0
+dir /www/cgi-bin 0755 0 0
+file /www/cgi-bin/probe $HERE/rootfs-dp5/usb-probe 0755 0 0
+file /bin/usbnet $HERE/rootfs-dp5/usbnet 0755 0 0
 dir /tmp 01777 0 0
 dir /include 0755 0 0
 dir /lib 0755 0 0
@@ -164,6 +168,9 @@ EOF
     fi
     make O="$OUT/kbuild" tinyconfig
     "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT/kbuild" "$OUT/kbuild/.config" "$HERE/configs/$BOARD.fragment" > /dev/null
+    if [ "$BOARD" = dp5 ] && [ "${DP5_EXQLEM:-0}" = 1 ] && [ "${DP5_USB_NET:-0}" = 1 ]; then
+        "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT/kbuild" "$OUT/kbuild/.config" "$HERE/configs/dp5-usbnet.fragment" > /dev/null
+    fi
     echo "CONFIG_INITRAMFS_SOURCE=\"$INITRAMFS_SRC\"" >> "$OUT/kbuild/.config"
     if [ "$BOARD" = dp5 ] && [ "${DP5_EXQLEM:-0}" = 1 ]; then
         # BOOT_LINK_OFFSET is a hidden Kconfig default; select a visible option.

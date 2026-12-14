@@ -142,6 +142,7 @@ class QMP:
                     raise
                 time.sleep(.2)
         self.sock.settimeout(30)
+        self.vram = VRAM
         self.stream = self.sock.makefile("rw")
         self.stream.readline()
         self.command("qmp_capabilities")
@@ -184,7 +185,7 @@ class QMP:
     def console(self, out, glyphs):
         raw = out / "vram.bin"
         raw.unlink(missing_ok=True)
-        self.hmp(f'pmemsave 0x{VRAM:x} 0x{WIDTH*HEIGHT*2:x} "{raw}"')
+        self.hmp(f'pmemsave 0x{self.vram:x} 0x{WIDTH*HEIGHT*2:x} "{raw}"')
         text = decode_vram(raw.read_bytes(), glyphs)
         (out / "console.txt").write_text(text)
         return text
@@ -337,12 +338,20 @@ def boot(args):
                "-qmp", f"unix:{work / 'qmp.sock'},server=on,wait=off",
                "-icount", "shift=4,align=off,sleep=on", "-audiodev", "none,id=fsi",
                "-plugin", str(plugin), "-d", "unimp,guest_errors", "-D", str(out / "qemu.log")]
+        usb_port = None
+        if args.usbip:
+            from exqlem_usbnet import free_port
+            usb_port = free_port()
+            cmd[2] += ",usbbridge=usb0"
+            cmd += ["-chardev", f"socket,id=usb0,host=127.0.0.1,port={usb_port},server=on,wait=off,nodelay=on"]
         (out / "command.json").write_text(json.dumps(cmd, indent=2))
         with (out / "qemu.stderr").open("w") as log:
             proc = subprocess.Popen(cmd, cwd=root, env=env, stderr=log)
             qmp = None
             try:
                 qmp = QMP(work / "qmp.sock", proc)
+                if args.usbip:
+                    qmp.vram = 0x0cf00000
                 enter_library(qmp, out)
                 # The new record is appended; use the same row selection
                 # strategy as the previously green EXPLR integration test.
@@ -403,6 +412,10 @@ def boot(args):
                     "interactive_command": COMMAND,
                     "interactive_output": "exqlem"}, indent=2))
                 print("EXQLEM DP5 LINUX BOOT AND INTERACTIVE SHELL PASS", flush=True)
+                if args.usbip:
+                    from exqlem_usbnet import verify_usbnet
+                    verify_usbnet(usb_port, args.usbip, args.usb_tools, out)
+                    qmp.shot(out, "linux-usbnet")
             finally:
                 if qmp is not None:
                     try:
@@ -431,7 +444,12 @@ def main():
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--handoff-only", action="store_true",
                         help="run the distinct diagnostic payload, never count as Linux")
-    boot(parser.parse_args())
+    parser.add_argument("--usbip", type=Path)
+    parser.add_argument("--usb-tools", type=Path)
+    args = parser.parse_args()
+    if bool(args.usbip) != bool(args.usb_tools) or (args.usbip and args.handoff_only):
+        parser.error("--usbip and --usb-tools are required together for Linux USB networking")
+    boot(args)
 
 
 if __name__ == "__main__":

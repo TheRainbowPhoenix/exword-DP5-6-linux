@@ -30,6 +30,11 @@ case "$(cat /proc/cmdline)" in
         fi
         ;;
 esac
+case "$(cat /proc/cmdline)" in
+    *dp5.usbnet=1*)
+        /bin/usbnet start || echo "DP5 USB NETWORK START FAILED"
+        ;;
+esac
 echo "keys: SYMBOL+q..p = 1..0, SHIFT = capitals, BACK = Ctrl-C"
 while true; do
 	setsid sh -c 'exec sh </dev/ttyDP0 >/dev/ttyDP0 2>&1' &

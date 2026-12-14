@@ -21,4 +21,8 @@ slink /bin/mount busybox 0777 0 0
 slink /bin/setsid busybox 0777 0 0
 slink /bin/sleep busybox 0777 0 0
 slink /bin/uname busybox 0777 0 0
+slink /bin/ifconfig busybox 0777 0 0
+slink /bin/httpd busybox 0777 0 0
+slink /bin/nc busybox 0777 0 0
+slink /bin/telnetd busybox 0777 0 0
 file /init @INIT@ 0755 0 0

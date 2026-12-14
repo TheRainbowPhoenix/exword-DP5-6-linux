@@ -1,0 +1,8 @@
+#!/bin/sh
+# Read-only CGI: no command execution from HTTP input.
+echo "Content-Type: text/plain"
+echo
+echo "DP5 USB HTTP"
+echo "nonce=$QUERY_STRING"
+echo "machine=$(uname -m)"
+cat /proc/net/dev

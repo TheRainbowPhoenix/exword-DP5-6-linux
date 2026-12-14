@@ -12,8 +12,15 @@
 #include <linux/sizes.h>
 
 /* OS frame buffer: 528x320, 16 bit per pixel (RGB565 as the SDK's create_rgb16). */
+#if defined(CONFIG_SH_DP5_EXQLEM) && defined(CONFIG_INET)
+/* Networking enlarges the kernel. Keep VRAM out of Linux's lower 8 MiB
+ * and away from the compressed image/stub at 0x0c800000..0x0c9fffff. */
+#define DP5_VRAM_PHYS		0x0cf00000UL
+#define DP5_VRAM_P2		0xacf00000UL
+#else
 #define DP5_VRAM_PHYS		0x0c200000UL
-#define DP5_VRAM_P2		0xac200000UL	/* uncached alias */
+#define DP5_VRAM_P2		0xac200000UL
+#endif
 #define DP5_LCD_W		528
 #define DP5_LCD_H		320
 #define DP5_VRAM_BYTES		(DP5_LCD_W * DP5_LCD_H * 2)	/* 0x52800 */

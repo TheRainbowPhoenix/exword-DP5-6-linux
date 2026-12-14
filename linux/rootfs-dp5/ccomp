@@ -1,0 +1,7 @@
+#!/bin/sh
+set -e
+mkdir -p /dev/pts
+if [ ! -e /dev/pts/ptmx ]; then
+    mount -t devpts -o mode=620,ptmxmode=0666 devpts /dev/pts
+fi
+exec /bin/ccomp-real "$@"

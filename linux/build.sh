@@ -132,6 +132,15 @@ do_kernel() {
                 bash "$TOP/tools/build-sh4cc-linux.sh" "$CROSS_COMPILE" "$SH4CC_OUT"
                 SH4JAVA_OUT="$LX/sh4java-dp5"
                 bash "$TOP/tools/build-sh4java-linux.sh" "$CROSS_COMPILE" "$SH4JAVA_OUT"
+                if [ "${DP5_USB_NET:-0}" = 1 ]; then
+                    CCOMP_OUT="$LX/ccomp-dp5"
+                    bash "$TOP/tools/build-ccomp-linux.sh" "$CROSS_COMPILE" "$CCOMP_OUT"
+                    cat >> "$INITRAMFS_SRC" <<EOF
+file /bin/ccomp-real $CCOMP_OUT/ccomp 0755 0 0
+file /bin/ccomp $HERE/rootfs-dp5/ccomp 0755 0 0
+slink /bin/ccompdemo ccomp-real 0777 0 0
+EOF
+                fi
                 cat >> "$INITRAMFS_SRC" <<EOF
 dir /www 0755 0 0
 dir /www/cgi-bin 0755 0 0

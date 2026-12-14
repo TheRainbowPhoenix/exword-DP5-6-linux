@@ -421,6 +421,9 @@ def boot(args):
                         qmp.shot(out, "usb-telnet-start")
                     verify_usbnet(usb_port, args.usbip, args.usb_tools, out, start_telnet)
                     qmp.shot(out, "linux-usbnet")
+                if args.ccomp:
+                    from exqlem_ccomp import verify_ccomp
+                    verify_ccomp(qmp, out, glyphs, wait_console)
             finally:
                 if qmp is not None:
                     try:
@@ -449,6 +452,7 @@ def main():
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--handoff-only", action="store_true",
                         help="run the distinct diagnostic payload, never count as Linux")
+    parser.add_argument("--ccomp", action="store_true")
     parser.add_argument("--usbip", type=Path)
     parser.add_argument("--usb-tools", type=Path)
     args = parser.parse_args()

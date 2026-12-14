@@ -2,9 +2,9 @@ name: DP5 Linux on ExQlem
 
 on:
   push:
-    branches: [prototype/dp5]
+    branches: [prototype/dp5, prototype/dp5-ccomp]
   pull_request:
-    branches: [prototype/dp5]
+    branches: [prototype/dp5, prototype/dp5-ccomp]
   workflow_dispatch:
 
 permissions:
@@ -22,6 +22,22 @@ env:
   FIXTURE_SHA256: 0fc3290f29e9c6506d01ca6cc3f6eb813aedb8fee2762b2d4c179c92b7411fd1
 
 jobs:
+  ccomp-host:
+    name: Azur fragment renderer host regression
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash tools/build-ccomp-linux.sh --host-only build/ccomp-host
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: CCOMP-renderer-host-evidence
+          path: |
+            build/ccomp-host/host/*.ppm
+            build/ccomp-host/host/selftest.txt
+          if-no-files-found: warn
   loader:
     name: Build SH4A big-endian no-FPU ELF add-in
     runs-on: ubuntu-24.04
@@ -191,6 +207,10 @@ jobs:
             build/linux/sh4java-dp5/sh4java.elf.txt
             build/linux/sh4java-dp5/LICENSE
             build/linux/sh4java-dp5/UPSTREAM
+            build/linux/ccomp-dp5/ccomp
+            build/linux/ccomp-dp5/ccomp.elf.txt
+            build/linux/ccomp-dp5/host/*.ppm
+            build/linux/ccomp-dp5/host/selftest.txt
             build/exqlem-loader/dp5ld.elf
             build/exqlem-loader/dp5ld.dis
             build/exqlem-loader/compressed.nm
@@ -234,7 +254,7 @@ jobs:
             --qemu "$qemu" --plugin "$plugin" \
             --fixture "$(dirname "$(dirname "$rom")")" \
             --package build/package/DP5LP --out build/exqlem-evidence \
-            --usbip "$USBIP" --usb-tools artifacts/exqlem-src/exword/tools
+            --usbip "$USBIP" --usb-tools artifacts/exqlem-src/exword/tools --ccomp
       - name: Upload boot evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4

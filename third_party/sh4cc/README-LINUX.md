@@ -19,3 +19,10 @@ string and numeric conversion). All are compiled and run on the guest,
 and their exact output is checked in CI. The Buildroot compiler is
 already configured for big-endian no-FPU SH4A; do not pass explicit
 -m4a-nofpu/-mb when linking its default musl sysroot.
+
+The Linux runtime also includes sys/socket.h and netinet/in.h and direct
+socket/bind/connect/listen/accept/shutdown syscalls (Linux SH numbers
+340/341/342/343/344/352). read/write/close handle socket descriptors.
+The address structures are IPv4, big endian SH4A only. The echo-server.c
+example is a one-client binary echo on 192.168.77.2:9090. No automatic
+server, full libc, DNS API or TLS is implied.

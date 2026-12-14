@@ -138,6 +138,7 @@ dir /www/cgi-bin 0755 0 0
 file /www/cgi-bin/probe $HERE/rootfs-dp5/usb-probe 0755 0 0
 file /bin/usbnet $HERE/rootfs-dp5/usbnet 0755 0 0
 file /bin/usbnet-test $HERE/rootfs-dp5/usbnet-test 0755 0 0
+file /bin/usb-echo-test $HERE/rootfs-dp5/usb-echo-test 0755 0 0
 dir /tmp 01777 0 0
 dir /include 0755 0 0
 dir /lib 0755 0 0
@@ -152,10 +153,16 @@ file /include/string.h $SH4CC_SRC/include/string.h 0644 0 0
 file /include/unistd.h $SH4CC_SRC/include/unistd.h 0644 0 0
 file /include/fcntl.h $SH4CC_SRC/include/fcntl.h 0644 0 0
 file /include/stdlib.h $SH4CC_SRC/include/stdlib.h 0644 0 0
+dir /include/sys 0755 0 0
+dir /include/netinet 0755 0 0
+file /include/sys/socket.h $SH4CC_SRC/include/sys/socket.h 0644 0 0
+file /include/netinet/in.h $SH4CC_SRC/include/netinet/in.h 0644 0 0
 file /examples/hello.c $SH4CC_SRC/hello.c 0644 0 0
 file /examples/arrays.c $SH4CC_SRC/arrays.c 0644 0 0
 file /examples/fileio.c $SH4CC_SRC/fileio.c 0644 0 0
 file /examples/args.c $SH4CC_SRC/args.c 0644 0 0
+file /examples/echo-server.c $SH4CC_SRC/echo-server.c 0644 0 0
+file /examples/EchoServer.java $SH4CC_SRC/EchoServer.java 0644 0 0
 file /examples/sh4cc-test $SH4CC_SRC/selftest.sh 0755 0 0
 dir /lib/sh4java 0755 0 0
 file /bin/sh4java $SH4JAVA_OUT/sh4java 0755 0 0

@@ -31,7 +31,7 @@ done
 "$out/host/shlink" -f linux -o "$out/host/hello" "$out/linuxrt.obj" "$out/host/hello.obj"
 "${cross}readelf" -h -l "$out/host/hello" | tee "$out/host/hello.elf.txt"
 python3 "$top/tools/check_sh4cc_elf.py" "$out/host/hello"
-for name in arrays fileio args; do
+for name in arrays fileio args echo-server; do
     "$out/host/sh4cc" -I "$src/linux/include" "$src/linux/$name.c" -o "$out/host/$name.obj"
     "$out/host/shlink" -f linux -o "$out/host/$name" "$out/linuxrt.obj" "$out/host/$name.obj"
     "${cross}readelf" -h -l "$out/host/$name" > "$out/host/$name.elf.txt"

@@ -50,6 +50,14 @@ ln -sf sh4java "$out/host/sh4jvm"
 "$out/host/sh4jc" -d "$out/host" "$top/third_party/sh4cc/linux/Hello.java"
 test "$("$out/host/sh4jvm" -Xmx524288 -cp "$out/host" Hello)" = "Hello from SH4JC 42"
 echo "SH4JC host compile and JVM run PASS"
+"$out/host/sh4jc" -d "$out/host" "$top/third_party/sh4cc/linux/EchoServer.java"
+"$out/host/sh4jvm" -Xmx524288 -cp "$out/host" EchoServer 127.0.0.1 > "$out/host/echo.log" 2>&1 &
+echo_pid=$!
+trap 'kill "$echo_pid" 2>/dev/null || true' EXIT
+python3 "$top/tools/exqlem_echo_probe.py" --host 127.0.0.1 --ports 9091 --wait 10
+wait "$echo_pid"
+trap - EXIT
+grep -Fx "SH4JC ECHO PASS" "$out/host/echo.log"
 compile "${cross}gcc" "$out/target" /lib/sh4java/RT.PAK -static
 "${cross}strip" -s "$out/target/sh4java"
 cp "$out/target/sh4java" "$out/sh4java"

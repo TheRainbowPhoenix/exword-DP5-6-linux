@@ -1,0 +1,13 @@
+#!/bin/sh
+# One-shot demo servers; neither starts automatically or offers a shell.
+set -e
+rm -f /tmp/echo-server /tmp/EchoServer.class
+cc /examples/echo-server.c -o /tmp/echo-server
+[ -x /tmp/echo-server ]
+echo "SH4CC ECHO COMPILED"
+sh4jc -d /tmp /examples/EchoServer.java
+[ -s /tmp/EchoServer.class ]
+echo "SH4JC ECHO COMPILED"
+timeout 45 /tmp/echo-server
+timeout 45 sh4jvm -Xmx524288 -cp /tmp EchoServer 192.168.77.2
+echo "DP5 NATIVE ECHO SHOWCASE PASS"

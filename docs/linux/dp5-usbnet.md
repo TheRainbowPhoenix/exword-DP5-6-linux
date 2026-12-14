@@ -104,3 +104,34 @@ instead of SuperH SLEEP. This is a targeted workaround for suspected
 emulated idle/timer progress, not proof of the underlying QEMU bug.
 Hardware builds are unchanged. The test still requires all original
 network operations, a zero guest exit status and a complete transcript.
+
+## Native network programming showcase
+
+The Linux SH4CC runtime now provides direct Linux/SH socket syscalls
+(socket, bind, listen, accept, connect, shutdown) and small sys/socket.h
+and netinet/in.h headers. Existing read/write/close operate on sockets.
+These are raw negative errno results, not full POSIX libc wrappers.
+The SH4JVM already has a Linux POSIX java.net backend; the example
+uses its ServerSocket, Socket, InputStream and OutputStream classes.
+
+    cc /examples/echo-server.c -o /tmp/echo-server
+    /tmp/echo-server
+
+    sh4jc -d /tmp /examples/EchoServer.java
+    sh4jvm -Xmx524288 -cp /tmp EchoServer 192.168.77.2
+
+The servers bind to the USB address, listen on 9090 and 9091 respectively,
+echo binary data until peer EOF and then exit. They are opt-in, not
+enabled at boot. From a configured trusted host, run e.g.
+`printf 'hello\\n' | nc 192.168.77.2 9090`. Restart each server for a
+second connection.
+
+CI invokes /bin/usb-echo-test through the verified guest shell after the
+outbound routing checks. The guest compiles both source files from
+scratch and runs the resulting ELF/class in sequence. The upstream
+namespace connects over the routed USB link, sends a new 1543-byte
+binary payload to each, half-closes TCP, and compares every echoed
+byte and records the payload hash. Both guest process exit statuses
+and compiler/server markers are mandatory. The host Java port also
+gets a real loopback socket test during the build. No compiled echo
+ELF or class is bundled in the guest.

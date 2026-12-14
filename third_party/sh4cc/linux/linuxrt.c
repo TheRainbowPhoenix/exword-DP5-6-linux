@@ -197,3 +197,89 @@ int printf(const char *fmt, ...)
     }
     return count;
 }
+
+/* Linux SH direct socket syscalls; no Neptune socket ABI. */
+__asm__ int socket(int domain, int type, int protocol)
+{
+    "mov.l @(nr,pc),r3"
+    "trapa #31"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "rts"
+    "nop"
+    " .align 4"
+    "nr: .data.l 340"
+}
+__asm__ int bind(int fd, const void *addr, unsigned int len)
+{
+    "mov.l @(nr,pc),r3"
+    "trapa #31"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "rts"
+    "nop"
+    " .align 4"
+    "nr: .data.l 341"
+}
+__asm__ int connect(int fd, const void *addr, unsigned int len)
+{
+    "mov.l @(nr,pc),r3"
+    "trapa #31"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "rts"
+    "nop"
+    " .align 4"
+    "nr: .data.l 342"
+}
+__asm__ int listen(int fd, int backlog)
+{
+    "mov.l @(nr,pc),r3"
+    "trapa #31"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "rts"
+    "nop"
+    " .align 4"
+    "nr: .data.l 343"
+}
+__asm__ int accept(int fd, void *addr, unsigned int *len)
+{
+    "mov.l @(nr,pc),r3"
+    "trapa #31"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "rts"
+    "nop"
+    " .align 4"
+    "nr: .data.l 344"
+}
+__asm__ int shutdown(int fd, int how)
+{
+    "mov.l @(nr,pc),r3"
+    "trapa #31"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "rts"
+    "nop"
+    " .align 4"
+    "nr: .data.l 352"
+}

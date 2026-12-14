@@ -36,7 +36,7 @@ def interfaces():
     return found
 
 
-def telnet_probe(token, outbound=False):
+def telnet_probe(token, outbound=False, showcase=False):
     """Tiny Telnet client for an isolated CI-only, explicitly enabled shell.
 
     Refuse negotiation options we don't implement, except server echo/SGA.
@@ -47,11 +47,13 @@ def telnet_probe(token, outbound=False):
     expected = f"DP5-TELNET-{a + 17}".encode()
     extra = (f"/bin/usbnet-test {token}; rc=$?; "
              "echo DP5-OUTBOUND-STATUS-$rc; " if outbound else "")
+    if showcase:
+        extra = "/bin/usb-echo-test; rc=$?; echo DP5-ECHO-STATUS-$rc; "
     command = f"echo DP5-TELNET-$(({a}+17)); uname -m; {extra}exit\r\n".encode()
     assert expected not in command
     transcript = bytearray()
     pending = bytearray()
-    deadline = time.monotonic() + (120 if outbound else 30)
+    deadline = time.monotonic() + (180 if showcase else 120 if outbound else 30)
     sock = None
     while time.monotonic() < deadline:
         try:
@@ -117,6 +119,14 @@ def telnet_probe(token, outbound=False):
             assert marker in lines, (marker, transcript)
         assert b"192.168.77.2" in transcript and b"198.18.0.2" in transcript
         print("DP5 OUTBOUND GUEST COMMANDS PASS")
+    if showcase:
+        assert closed and b"DP5-ECHO-STATUS-0" in lines, transcript
+        for marker in (b"SH4CC ECHO COMPILED", b"SH4JC ECHO COMPILED",
+                       b"SH4CC ECHO LISTEN 9090", b"SH4CC ECHO PASS",
+                       b"SH4JC ECHO LISTEN 9091", b"SH4JC ECHO PASS",
+                       b"DP5 NATIVE ECHO SHOWCASE PASS"):
+            assert marker in lines, (marker, transcript)
+        print("DP5 NATIVE C AND JAVA ECHO SERVERS PASS")
 
 
 def verify_usbnet(port, usbip, tools, out, start_telnet):
@@ -285,6 +295,29 @@ def verify_usbnet(port, usbip, tools, out, start_telnet):
             "http": "passed", "netcat": "passed", "telnet_client": "passed", "token": token,
             "upstream_events": events}, indent=2))
         print("DP5 GUEST OUTBOUND ROUTED USB IP DNS TCP PASS", flush=True)
+        echo_log = out / "usb-echo-results.jsonl"
+        with echo_log.open("w") as log:
+            echo_client = subprocess.Popen(
+                ["sudo", "ip", "netns", "exec", upstream, sys.executable, "-u",
+                 str(Path(__file__).with_name("exqlem_echo_probe.py").resolve())],
+                stdout=log, stderr=subprocess.STDOUT)
+        try:
+            showcase = run(*prefix, sys.executable, str(Path(__file__).resolve()),
+                           "--showcase-probe", secrets.token_hex(3), timeout=200)
+            (out / "usb-echo-guest-transcript.txt").write_text(showcase)
+            assert "DP5 NATIVE C AND JAVA ECHO SERVERS PASS" in showcase
+            assert echo_client.wait(timeout=20) == 0, echo_log.read_text()
+        except Exception as exc:
+            (out / "usb-echo-failure.txt").write_text(str(exc))
+            raise
+        results = [json.loads(line) for line in echo_log.read_text().splitlines()]
+        assert [x["port"] for x in results] == [9090, 9091], results
+        assert all(x["status"] == "passed" and x["local"] == "198.18.0.2"
+                   and x["peer"] == GUEST_IP and x["bytes"] == 1543 for x in results), results
+        (out / "usb-echo-verified.json").write_text(json.dumps({
+            "native_source_compilation": True, "C": results[0], "Java": results[1],
+            "transport": "routed USB CDC ECM TCP from upstream namespace"}, indent=2))
+        print("DP5 ROUTED USB NATIVE SH4CC SH4JC ECHO PASS", flush=True)
     finally:
         if upstream_created:
             try:
@@ -330,6 +363,8 @@ if __name__ == "__main__":
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--telnet-probe")
     modes.add_argument("--outbound-probe")
+    modes.add_argument("--showcase-probe")
     args = parser.parse_args()
-    telnet_probe(args.outbound_probe or args.telnet_probe,
-                 outbound=args.outbound_probe is not None)
+    telnet_probe(args.outbound_probe or args.telnet_probe or args.showcase_probe,
+                 outbound=args.outbound_probe is not None,
+                 showcase=args.showcase_probe is not None)

@@ -5,8 +5,8 @@
 int main(void)
 {
     sd_u32 arg;
-    /* ExQlem CSD v2: 17 MiB, C_SIZE=16. */
-    assert(dp5_sd_csd_blocks(16U << 8, 9U << 8, 1U << 22, 1) == 34816);
+    /* ExQlem CSD v2: 17 MiB, C_SIZE=33. */
+    assert(dp5_sd_csd_blocks(33U << 8, 9U << 8, 1U << 22, 1) == 34816);
     /* CSD v1: READ_BL_LEN=9, C_SIZE=4095, C_SIZE_MULT=7 (1 GiB). */
     assert(dp5_sd_csd_blocks((1023U << 22) | (7U << 7), (9U << 8) | 3, 0, 0) == 2097152);
     /* 1 GiB SDHC/SDSC address representation. */

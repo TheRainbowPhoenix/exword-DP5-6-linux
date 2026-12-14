@@ -43,6 +43,31 @@ The storage and physical graphics profile must be treated as experimental.
 No flash writes, partition creation, formatting, or firmware calls after
 handoff are implemented.
 
+An experimental raw NOR adapter is built into the storage profile. It
+registers /dev/dp5fugue only with an explicitly supplied, independently
+verified window:
+
+    dp5.fugue=<physical NOR offset>,<128-KiB sector count> dp5.apps=/dev/dp5fugue
+
+There is no default geometry and the window must fit inside the DP5
+32-MiB ROM address space. The adapter validates metadata ECC, selects
+the lowest version per logical cluster, recognises FAT12/16 (MBR first
+partition or superfloppy), and exposes only the read-only FAT partition.
+No program/erase operation exists. The map costs 60 bytes per physical
+sector (at most 15 KiB); earlier versions are read from flash when needed,
+so no temporary 32-bit version table is required. File payload CRC/ECC
+correction is not implemented. Do not select a raw window on physical
+hardware until the board's storage bus and geometry have been verified.
+For the firmware's drv0/crd0 names, a native SD/controller transport or
+a separately engineered host-world bridge is still necessary.
+
+Host parser test:
+
+    cc -std=c99 -Wall -Wextra -Werror tools/test_dp5_fugue.c -o /tmp/fugue-test
+    /tmp/fugue-test
+
+The test uses disposable synthetic flash only; it is not DP5 hardware evidence.
+
 ## Rendering
 
 The pinned TinyX API requires a depth-24/32-bpp root visual; RGB565 is not

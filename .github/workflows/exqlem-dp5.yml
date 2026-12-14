@@ -2,7 +2,7 @@ name: DP5 Linux on ExQlem
 
 on:
   push:
-    branches: [prototype/dp5]
+    branches: [prototype/dp5, ci/dp5-exqlem-container]
   pull_request:
     branches: [prototype/dp5]
   workflow_dispatch:
@@ -196,14 +196,8 @@ jobs:
           if-no-files-found: error
       - name: Pull ExQlem container and fetch pinned stock ROM fixture
         uses: ./.github/actions/fetch-exqlem
-      - name: Fetch USB/IP bridge matching the pulled ExQlem image
-        uses: actions/checkout@v4
-        with:
-          repository: TheRainbowPhoenix/ExQlem
-          ref: ${{ env.EXQLEM_REVISION }}
-          path: artifacts/exqlem-src
-          persist-credentials: false
-          sparse-checkout: exword/tools
+      - name: Prepare cached DP5 emulator image and USB/IP helpers
+        uses: ./.github/actions/prepare-dp5-exqlem
       - name: Install Linux USB/IP and native CDC Ethernet host driver
         run: |
           sudo apt-get install -y usbutils linux-tools-common linux-tools-generic iproute2 iputils-ping
@@ -227,7 +221,7 @@ jobs:
             --image "$EXQLEM_RUNTIME_IMAGE" \
             --fixture "$(dirname "$(dirname "$rom")")" \
             --package build/package/DP5LP --out build/exqlem-evidence \
-            --usbip "$USBIP" --usb-tools artifacts/exqlem-src/exword/tools
+            --usbip "$USBIP" --usb-tools artifacts/exqlem-usb-tools
       - name: Upload boot evidence even on failure
         if: always()
         uses: actions/upload-artifact@v4

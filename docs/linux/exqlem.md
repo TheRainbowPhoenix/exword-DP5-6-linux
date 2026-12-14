@@ -50,12 +50,19 @@ waiting for a full Buildroot build. It never counts as a Linux boot.
 The toolchain cache is saved immediately after successful creation.
 
 Both emulator jobs use the shared fetch-exqlem action to pull
-`ghcr.io/therainbowphoenix/exqlem:latest` (built from ExQlem's
-`feat/exword-rtc-nand` branch). Set the Actions variable `EXQLEM_IMAGE`
-to a commit tag or a digest-qualified reference in the same GHCR package
-to pin the emulator. Each job runs the exact local image ID it pulled and
-checks the OCI source revision; the USB/IP bridge is checked out from that
-revision. No emulator ZIP, extraction or host QEMU libraries are needed.
+`ghcr.io/therainbowphoenix/exqlem:latest` (built from ExQlem's main branch).
+Set the Actions variable `EXQLEM_IMAGE` to a commit tag or a digest-qualified
+reference in the same GHCR package to pin the emulator. The Linux boot job
+extends the exact registry digest with `.github/docker/dp5-exqlem.Dockerfile`
+and caches the entire derived image by base digest and Dockerfile SHA-256.
+Cache hits load the saved image rather than rebuilding it. The handoff-only
+job can use the unmodified base image.
+
+The base image must include the revision-matched USB/IP helpers at
+`/usr/share/exqlem/usb-tools/`. The derived image validates and exports them
+to the runner with docker cp; no ExQlem source checkout or cross-repository
+token is required. The OCI source revision is checked on cache hits and
+misses. No emulator ZIP or host QEMU libraries are needed.
 The stock fixture remains independently SHA-256 verified.
 
 The Python/QMP harness and kernel build remain on the Ubuntu runner;

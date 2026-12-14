@@ -17,6 +17,9 @@ runs:
         [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
         docker run --rm --pull never "$image" qemu-system-sh4eb --version
         docker run --rm --pull never "$image" sh -ec 'test -s /usr/bin/spu_plugin.so'
+        digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")
+        [[ "$digest" =~ ^ghcr\.io/therainbowphoenix/exqlem@sha256:[0-9a-f]{64}$ ]]
+        echo "EXQLEM_BASE_DIGEST=$digest" >> "$GITHUB_ENV"
         echo "EXQLEM_RUNTIME_IMAGE=$image" >> "$GITHUB_ENV"
         echo "EXQLEM_REVISION=$revision" >> "$GITHUB_ENV"
         mkdir -p artifacts

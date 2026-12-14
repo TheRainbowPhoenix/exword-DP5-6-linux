@@ -1,0 +1,381 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* ccomp X11 host: TinyX owns X windows; Azur presents damage to R61523. */
+#define _GNU_SOURCE
+#include "tinyx.h"
+#include "azrp.h"
+#include "font8x8.h"
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
+#include <termios.h>
+#include <time.h>
+#include <unistd.h>
+
+#define MAX_CLIENTS 8
+#define OSK_Y 216
+#define IO_SIZE 4096
+#define CHECK(call) do { if ((call)!=TINYX_OK) goto fail; } while (0)
+static tinyx_server *server;
+static tinyx_framebuffer_info fb;
+static int lcd=-1, shader, keyboard, selected=30, page, escaped;
+static int headless, want_dump, listen_fd=-1;
+static unsigned long windows,pixels,frames;
+static volatile sig_atomic_t stopped;
+static uint16_t *test_panel; /* allocated only for --headless */
+static const char *dump_path;
+static char socket_path[sizeof(((struct sockaddr_un*)0)->sun_path)];
+static int socket_bound;
+struct peer {
+    int fd;
+    tinyx_client *client;
+    unsigned char in[IO_SIZE], out[IO_SIZE];
+    size_t in_off,in_len,out_off,out_len;
+};
+static struct peer peers[MAX_CLIENTS];
+static const char *controls[]={"SPACE","TAB","BKSP","ENTER","PAGE","NEXT","QUIT"};
+int shell_touch_symbol(unsigned,unsigned,unsigned);
+static void sig_stop(int s){(void)s;stopped=1;}
+static uint32_t now_ms(void *p)
+{
+    struct timespec t;
+    (void)p;
+    clock_gettime(CLOCK_MONOTONIC,&t);
+    return (uint32_t)((uint64_t)t.tv_sec*1000+t.tv_nsec/1000000);
+}
+static void logger(void *p,tinyx_log_level level,const char *s)
+{
+    (void)p; (void)level;
+    fprintf(stderr,"TinyX: %s\n",s);
+}
+static void damage(int x,int y,int w,int h)
+{
+    if(w<=0||h<=0||x>=CC_W||y>=CC_H||x+w<=0||y+h<=0) return;
+    int x2=x+w,y2=y+h;
+    if(x<0)x=0;
+    if(y<0)y=0;
+    if(x2>CC_W)x2=CC_W;
+    if(y2>CC_H)y2=CC_H;
+    x&=~15; x2=(x2+15)&~15;
+    for(int j=y/CC_FRAG;j<=(y2-1)/CC_FRAG;j++) {
+        if(azrp_damage[j][0]>=azrp_damage[j][1]) {
+            azrp_damage[j][0]=x;azrp_damage[j][1]=x2;
+        } else {
+            if(x<azrp_damage[j][0])azrp_damage[j][0]=x;
+            if(x2>azrp_damage[j][1])azrp_damage[j][1]=x2;
+        }
+    }
+}
+/* 8x8 character cells for the opaque overlay. No extra full framebuffer. */
+struct cell {uint16_t bg,fg; unsigned char ch;};
+static struct cell overlay[(CC_H-OSK_Y)/8][CC_W/8];
+static void label(int x,int y,const char *s,uint16_t fg)
+{
+    for(int i=0;s[i]&&x+i<CC_W/8;i++){
+        overlay[y][x+i].ch=s[i];overlay[y][x+i].fg=fg;
+    }
+}
+static void key_box(int id,int *x,int *y,int *w,int *h)
+{
+    if(id<30){*x=2+(id%10)*6;*y=2+(id/10)*2;*w=5;*h=1;}
+    else {*x=1+(id-30)*9;*y=9;*w=8;*h=2;}
+}
+static void key_damage(int id)
+{
+    int x,y,w,h;key_box(id,&x,&y,&w,&h);
+    damage(x*8,OSK_Y+y*8,w*8,h*8);
+}
+static void overlay_build(void)
+{
+    for(int y=0;y<13;y++)for(int x=0;x<66;x++)
+        overlay[y][x]=(struct cell){0x2b8c,0xffff,' '};
+    label(1,0,page?"SYMBOLS 2/2  |  arrows + ENTER":"SYMBOLS 1/2  |  arrows + ENTER",0xffff);
+    for(int id=0;id<37;id++){
+        int x,y,w,h;key_box(id,&x,&y,&w,&h);
+        uint16_t bg=id==selected?0xfda0:0x3a4b,fg=id==selected?0:0xffff;
+        char one[2]={(char)shell_touch_symbol(page,id/10,id%10),0};
+        const char *s=id<30?one:controls[id-30];
+        for(int j=y;j<y+h;j++)for(int i=x;i<x+w;i++)
+            overlay[j][i]=(struct cell){bg,fg,' '};
+        label(x+(w-(int)strlen(s))/2,y,s,fg);
+    }
+    label(1,12,"AUDIO closes keyboard  |  NEXT switches X11 focus",0xffff);
+}
+static uint16_t osk_pixel(int x,int y)
+{
+    int ry=y-OSK_Y;
+    const struct cell *p=&overlay[ry/8][x/8];
+    unsigned ch=p->ch>=32&&p->ch<=126?p->ch:'?';
+    return dp5_font8x8[ch-32][ry%8]&(128>>(x%8))?p->fg:p->bg;
+}
+struct command {uint8_t shader;};
+static void shade(void *u,void *c,void *fragment)
+{
+    (void)u;(void)c;
+    uint16_t *dst=fragment;
+    int y0=azrp_fragment*CC_FRAG;
+    for(int y=y0;y<y0+CC_FRAG;y++){
+        const uint32_t *src=(const void*)((const unsigned char*)fb.pixels+y*fb.stride_bytes);
+        if(keyboard&&y>=OSK_Y){
+            for(int x=azrp_left;x<azrp_right;x++)*dst++=osk_pixel(x,y);
+        } else {
+            for(int x=azrp_left;x<azrp_right;x++){
+                uint32_t v=src[x];
+                *dst++=((v>>8)&0xf800)|((v>>5)&0x07e0)|((v>>3)&0x001f);
+            }
+        }
+    }
+}
+static struct {struct cc_window w;uint16_t data[CC_W*CC_FRAG];} packet;
+static int present(int x,int y,int w,int h,const uint16_t *p)
+{
+    if(headless){
+        if(test_panel)for(int j=0;j<h;j++)memcpy(test_panel+(y+j)*CC_W+x,p+j*w,w*2);
+    }else{
+        packet.w=(struct cc_window){x,y,w,h};
+        memcpy(packet.data,p,w*h*2);
+        size_t n=sizeof packet.w+w*h*2;
+        ssize_t k;
+        do k=write(lcd,&packet,n);while(k<0&&errno==EINTR);
+        if(k!=(ssize_t)n)return -1;
+    }
+    windows++;pixels+=w*h;return 0;
+}
+static void dump(void)
+{
+    if(!dump_path||!test_panel)return;
+    char tmp[512];
+    if(snprintf(tmp,sizeof tmp,"%s.tmp",dump_path)>=(int)sizeof tmp)return;
+    FILE *f=fopen(tmp,"wb");if(!f)return;
+    fprintf(f,"P6\n%d %d\n255\n",CC_W,CC_H);
+    for(int i=0;i<CC_W*CC_H;i++){
+        uint16_t p=test_panel[i];
+        unsigned char rgb[3]={(p>>11)*255/31,((p>>5)&63)*255/63,(p&31)*255/31};
+        fwrite(rgb,1,3,f);
+    }
+    if(!fclose(f))rename(tmp,dump_path);
+}
+static int repaint(void)
+{
+    tinyx_damage_rect rects[64];size_t n=0;
+    if(tinyx_server_take_damage(server,rects,64,&n)!=TINYX_OK)return -1;
+    for(size_t i=0;i<n;i++){
+        int h=rects[i].height;
+        if(keyboard&&rects[i].y+h>OSK_Y)h=OSK_Y-rects[i].y;
+        damage(rects[i].x,rects[i].y,rects[i].width,h);
+    }
+    azrp_clear_commands();
+    int dirty=0;
+    for(int j=0;j<AZRP_FRAGS;j++)if(azrp_damage[j][0]<azrp_damage[j][1]){
+        struct command *c=azrp_cmdq_command(sizeof *c,j,1);
+        if(!c)return -1;
+        c->shader=shader;dirty=1;
+    }
+    if(!dirty)return 0;
+    if(tinyx_server_get_framebuffer(server,&fb)!=TINYX_OK||
+        fb.width!=CC_W||fb.height!=CC_H||fb.bits_per_pixel!=32||
+        fb.red_mask!=0xff0000||fb.green_mask!=0xff00||fb.blue_mask!=0xff||
+        fb.stride_bytes<CC_W*4)return -1;
+    if(azrp_render_fragments(present))return -1;
+    memset(azrp_damage,0,sizeof azrp_damage);frames++;
+    if(want_dump)dump();
+    return 0;
+}
+static void key(unsigned evdev,int down){tinyx_key(server,evdev+8,down);}
+static void tap(unsigned k,int shift,int ctrl,int alt)
+{
+    if(shift)key(42,1);
+    if(ctrl)key(29,1);
+    if(alt)key(56,1);
+    key(k,1);key(k,0);
+    if(alt)key(56,0);
+    if(ctrl)key(29,0);
+    if(shift)key(42,0);
+}
+static void ascii(unsigned char c)
+{
+    static const char lo[]="1234567890-=qwertyuiop[]asdfghjkl;'\\zxcvbnm,./\x60";
+    static const char hi[]="!@#$%^&*()_+QWERTYUIOP{}ASDFGHJKL:\"|ZXCVBNM<>?~";
+    static const unsigned char code[]={2,3,4,5,6,7,8,9,10,11,12,13,
+        16,17,18,19,20,21,22,23,24,25,26,27,
+        30,31,32,33,34,35,36,37,38,39,40,43,
+        44,45,46,47,48,49,50,51,52,53,41};
+    if(c==' '){tap(57,0,0,0);return;}
+    if(c=='\r'||c=='\n'){tap(28,0,0,0);return;}
+    if(c=='\t'){tap(15,0,0,0);return;}
+    if(c==8||c==127){tap(14,0,0,0);return;}
+    if(c==27){tap(1,0,0,0);return;}
+    int ctrl=c>0&&c<27;if(ctrl)c+='a'-1;
+    const char *p=strchr(lo,c);
+    if(p&&*p){tap(code[p-lo],0,ctrl,0);return;}
+    p=strchr(hi,c);
+    if(p&&*p)tap(code[p-hi],1,ctrl,0);
+}
+static void input(unsigned char c)
+{
+    if(c==CC_AUDIO){
+        keyboard^=1;escaped=0;overlay_build();damage(0,OSK_Y,CC_W,CC_H-OSK_Y);return;
+    }
+    if(escaped==1){escaped=c=='['?2:0;if(!escaped){ascii(27);ascii(c);}return;}
+    if(escaped==2){
+        escaped=0;
+        if(c<'A'||c>'D')return;
+        if(!keyboard){unsigned keys[]={103,108,106,105};tap(keys[c-'A'],0,0,0);return;}
+        int old=selected,row=selected<30?selected/10:3,col=selected<30?selected%10:selected-30;
+        if(c=='A'||c=='B'){
+            int nr=(row+(c=='A'?3:1))%4;
+            if(row==3&&nr!=3)col=col*10/7;
+            if(row!=3&&nr==3)col=col*7/10;
+            row=nr;
+        }else{int count=row==3?7:10;col=(col+(c=='C'?1:count-1))%count;}
+        selected=row==3?30+col:row*10+col;
+        overlay_build();key_damage(old);key_damage(selected);return;
+    }
+    if(c==27){escaped=1;return;}
+    if(keyboard&&(c=='\r'||c=='\n')){
+        if(selected<30)ascii(shell_touch_symbol(page,selected/10,selected%10));
+        else switch(selected){
+            case 30:ascii(' ');break;case 31:ascii('\t');break;
+            case 32:ascii(127);break;case 33:ascii('\r');break;
+            case 34:page^=1;overlay_build();damage(0,OSK_Y,CC_W,CC_H-OSK_Y);break;
+            case 35:tap(15,0,0,1);break;case 36:stopped=1;break;
+        }
+        return;
+    }
+    ascii(c);
+}
+static void drop(struct peer *p)
+{
+    if(p->fd>=0)close(p->fd);
+    if(p->client)tinyx_client_destroy(p->client);
+    memset(p,0,sizeof *p);p->fd=-1;
+}
+static int open_socket(int display)
+{
+    struct sockaddr_un a={.sun_family=AF_UNIX};
+    if(mkdir("/tmp/.X11-unix",0700)&&errno!=EEXIST)return -1;
+    if(snprintf(socket_path,sizeof socket_path,"/tmp/.X11-unix/X%d",display)>=(int)sizeof socket_path)return -1;
+    strcpy(a.sun_path,socket_path);
+    int fd=socket(AF_UNIX,SOCK_STREAM|SOCK_NONBLOCK|SOCK_CLOEXEC,0);
+    if(fd<0)return -1;
+    if(bind(fd,(void*)&a,sizeof a)){close(fd);return -1;}
+    socket_bound=1;
+    if(chmod(socket_path,0600)||listen(fd,MAX_CLIENTS)){close(fd);return -1;}
+    return fd;
+}
+static void accept_peer(void)
+{
+    int fd=accept4(listen_fd,NULL,NULL,SOCK_NONBLOCK|SOCK_CLOEXEC);
+    if(fd<0)return;
+    for(int i=0;i<MAX_CLIENTS;i++)if(peers[i].fd<0){
+        tinyx_client_config c;tinyx_client_config_init(&c);
+        c.input_buffer_limit=256*1024;c.output_buffer_limit=256*1024;
+        if(tinyx_client_open(server,&c,&peers[i].client)==TINYX_OK){peers[i].fd=fd;return;}
+        break;
+    }
+    close(fd);
+}
+static int pump(struct peer *p,short events)
+{
+    if(events&(POLLERR|POLLNVAL))return -1;
+    if((events&(POLLIN|POLLHUP))&&!p->in_len){
+        ssize_t n=read(p->fd,p->in,sizeof p->in);
+        if(n==0)return -1;
+        if(n<0&&errno!=EAGAIN&&errno!=EINTR)return -1;
+        if(n>0){p->in_off=0;p->in_len=n;}
+    }
+    if(p->in_len){
+        size_t n=0;
+        tinyx_status s=tinyx_client_send(p->client,p->in+p->in_off,p->in_len,&n);
+        if(s!=TINYX_OK&&s!=TINYX_ERROR_WOULD_BLOCK)return -1;
+        p->in_off+=n;p->in_len-=n;
+    }
+    if(!p->out_len){
+        size_t n=0;
+        tinyx_status s=tinyx_client_receive(p->client,p->out,sizeof p->out,&n);
+        if(s!=TINYX_OK&&s!=TINYX_ERROR_WOULD_BLOCK&&s!=TINYX_ERROR_CLOSED)return -1;
+        p->out_off=0;p->out_len=n;
+    }
+    if(p->out_len){
+        ssize_t n=write(p->fd,p->out+p->out_off,p->out_len);
+        if(n<0&&errno!=EAGAIN&&errno!=EINTR)return -1;
+        if(n>0){p->out_off+=n;p->out_len-=n;}
+    }
+    if(tinyx_client_is_closed(p->client)&&!p->out_len&&!tinyx_client_receive_pending(p->client))return -1;
+    return 0;
+}
+int main(int argc,char **argv)
+{
+    int display=0,rc=1,tty=0;
+    struct termios original,raw;
+    for(int i=0;i<MAX_CLIENTS;i++)peers[i].fd=-1;
+    for(int i=1;i<argc;i++){
+        if(!strcmp(argv[i],"--headless"))headless=1;
+        else if(!strcmp(argv[i],"--display")&&i+1<argc)display=atoi(argv[++i]);
+        else if(!strcmp(argv[i],"--dump")&&i+1<argc){dump_path=argv[++i];want_dump=1;}
+        else{fprintf(stderr,"usage: ccomp-x11 [--headless] [--display N] [--dump PPM]\n");return 2;}
+    }
+    if(display<0||display>99)return 2;
+    umask(077);
+    signal(SIGPIPE,SIG_IGN);signal(SIGINT,sig_stop);signal(SIGTERM,sig_stop);signal(SIGHUP,sig_stop);
+    if(!headless){
+        if(tcgetattr(0,&original))goto fail;
+        raw=original;cfmakeraw(&raw);
+        if(tcsetattr(0,TCSAFLUSH,&raw))goto fail;
+        tty=1;
+        lcd=open("/dev/ccomp",O_WRONLY|O_CLOEXEC);if(lcd<0)goto fail;
+    }else if(want_dump){
+        test_panel=calloc(CC_W*CC_H,2);if(!test_panel)goto fail;
+    }
+    tinyx_screen_config screen;tinyx_screen_config_init(&screen);
+    screen.framebuffer.width=CC_W;screen.framebuffer.height=CC_H;
+    tinyx_config config;tinyx_config_init(&config);config.initial_screen=&screen;
+    config.host.monotonic_time_ms=now_ms;config.host.log=logger;
+    tinyx_error error;
+    if(tinyx_server_create(&config,&server,&error)!=TINYX_OK){fprintf(stderr,"TinyX: %s\n",error.message);goto fail;}
+    if(!azrp_cmdq_setup(128,8192))goto fail;
+    shader=azrp_register_shader(shade,NULL);if(shader<0)goto fail;
+    listen_fd=open_socket(display);if(listen_fd<0){perror("X11 socket");goto fail;}
+    damage(0,0,CC_W,CC_H);
+    tinyx_step_result step={.immediate_work=1};
+    int stdin_open=1;
+    while(!stopped){
+        struct pollfd f[2+MAX_CLIENTS]={{listen_fd,POLLIN,0},{stdin_open?0:-1,POLLIN,0}};
+        int timeout=step.immediate_work?0:step.next_timeout_ms==TINYX_NO_TIMEOUT?-1:
+            (step.next_timeout_ms>10000?10000:(int)step.next_timeout_ms);
+        for(int i=0;i<MAX_CLIENTS;i++){
+            struct peer *p=&peers[i];
+            f[i+2]=(struct pollfd){p->fd,0,0};
+            if(p->fd<0)continue;
+            if(!p->in_len)f[i+2].events|=POLLIN;else timeout=0;
+            if(p->out_len||tinyx_client_receive_pending(p->client))f[i+2].events|=POLLOUT;
+        }
+        if(poll(f,2+MAX_CLIENTS,timeout)<0&&errno!=EINTR)goto fail;
+        if(f[0].revents&POLLIN)accept_peer();
+        if(f[1].revents&POLLIN){
+            unsigned char b[128];ssize_t n=read(0,b,sizeof b);
+            if(n<=0)stdin_open=0;else for(int i=0;i<n;i++)input(b[i]);
+        }else if(f[1].revents&(POLLHUP|POLLERR))stdin_open=0;
+        for(int i=0;i<MAX_CLIENTS;i++)if(peers[i].fd>=0&&pump(&peers[i],f[i+2].revents))drop(&peers[i]);
+        CHECK(tinyx_server_step(server,128,&step));
+        if(repaint())goto fail;
+    }
+    rc=0;
+fail:
+    if(rc)fprintf(stderr,"CCOMP X11 failed: %s\n",server?tinyx_server_last_error(server):strerror(errno));
+    for(int i=0;i<MAX_CLIENTS;i++)drop(&peers[i]);
+    if(listen_fd>=0)close(listen_fd);
+    if(socket_bound)unlink(socket_path);
+    if(server)tinyx_server_destroy(server);
+    if(lcd>=0)close(lcd);
+    if(tty)tcsetattr(0,TCSANOW,&original);
+    free(test_panel);
+    printf("CCOMP X11 EXIT %s frames=%lu windows=%lu pixels=%lu\n",rc?"ERROR":"OK",frames,windows,pixels);
+    return rc;
+}

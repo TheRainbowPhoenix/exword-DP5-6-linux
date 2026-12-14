@@ -14,7 +14,7 @@ class TestInstalledLayout(unittest.TestCase):
             source.mkdir()
             package.mkdir()
             (source / "admini.inf").write_bytes(b"")
-            html = b"<html>\r\n<head>\r\n"
+            html = b"<html>\r\n<head>\r\n<title>DP5LP</title>\r\n"
             (package / "diction.htm").write_bytes(html)
             (package / "dp5ld.d01").write_bytes(b"CASIODICPLUGIN10dp5ld\0" + bytes(150))
             (package / "dp5kern.bin").write_bytes(bytes(4096))
@@ -24,6 +24,7 @@ class TestInstalledLayout(unittest.TestCase):
             self.assertEqual(len(row), 180)
             self.assertEqual(row[:5], b"DP5LP")
             self.assertEqual(row[32:48], KEY1)
+            self.assertEqual(row[48:53], b"DP5LP")
             content = overlay / "DP5LP/_CONTENT"
             encrypted = (content / "diction.htm").read_bytes()
             self.assertEqual(bytes(v ^ KEY2[i % 16] for i, v in enumerate(encrypted)), html)

@@ -13,14 +13,22 @@ s=loader/stage1
 flags=(-mb -m4a-nofpu -ffreestanding -fno-builtin -fno-pic -fno-pie
        -fno-stack-protector -fno-asynchronous-unwind-tables -fno-unwind-tables
        -fleading-underscore -DDP5_EXQLEM=1)
-link=(-nostdlib -static -no-pie -Wl,--build-id=none)
-"$cc" "${flags[@]}" "${link[@]}" -Wl,-T,"$d/stub.ld" -o "$out/stub.elf" "$d/stub.S"
+# Ubuntu's SH Linux GCC selects unavailable shelf_linux on -mb links.
+# Like Neptune, assemble big-endian objects and drive BFD ld -EB directly.
+ld="${cross}ld"
+"$cc" "${flags[@]}" -c "$d/stub.S" -o "$out/stub.o"
+"$ld" -EB -T "$d/stub.ld" -o "$out/stub.elf" "$out/stub.o"
 "$objcopy" -O binary -j .text "$out/stub.elf" "$out/stub.bin"
-"$cc" "${flags[@]}" -std=gnu17 -O2 -Wall -Wextra -Wno-main \
-    -fno-tree-loop-distribute-patterns -Iinclude -I"$d" \
-    "-DSTUB_BIN=\"$out/stub.bin\"" \
-    "$d/dp5ld.c" "$d/arch.S" "$d/stub_blob.S" "$s/loader_start.S" "$s/font5x7.c" \
-    "${link[@]}" -Wl,-T,"$s/loader.ld" -Wl,-Map,"$out/dp5ld.map" -o "$out/dp5ld.elf"
+objects=()
+for src in "$d/dp5ld.c" "$d/arch.S" "$d/stub_blob.S" "$s/loader_start.S" "$s/font5x7.c"; do
+    obj="$out/$(basename "${src%.*}").o"
+    "$cc" "${flags[@]}" -std=gnu17 -O2 -Wall -Wextra -Wno-main \
+        -fno-tree-loop-distribute-patterns -Iinclude -I"$d" \
+        "-DSTUB_BIN=\"$out/stub.bin\"" -c "$src" -o "$obj"
+    objects+=("$obj")
+done
+"$ld" -EB -T "$s/loader.ld" -Map "$out/dp5ld.map" \
+    -o "$out/dp5ld.elf" "${objects[@]}"
 "$objcopy" -O binary -j .text "$out/dp5ld.elf" "$out/text.bin"
 "$objcopy" -O binary -j .data "$out/dp5ld.elf" "$out/data.bin"
 "$nm" -n "$out/dp5ld.elf" > "$out/dp5ld.nm"

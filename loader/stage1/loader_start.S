@@ -8,6 +8,7 @@
     .align 2
     .global _start
 _start:
+#ifdef DP5_EXQLEM
     /* Mode 1 is not a launch. Do not initialize add-in data on that call. */
     mov.l   @r4, r0
     cmp/eq  #1, r0
@@ -15,6 +16,7 @@ _start:
     rts
     mov     #-1, r0
 1:
+#endif
     sts.l   pr, @-r15
 
     mov.l   .Lbss_start, r1

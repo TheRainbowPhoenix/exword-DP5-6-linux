@@ -51,17 +51,14 @@ jobs:
           if [ ! -x build/linux/out-br/host/bin/sh4aeb-buildroot-linux-musl-gcc ]; then
             make toolchain
           fi
-          DP5_EXQLEM=1 BOARD=dp5 DP5_CMDLINE="console=ttyDP0 rdinit=/init" bash linux/build.sh kernel
+          DP5_EXQLEM=1 BOARD=dp5 DP5_CMDLINE="console=ttyDP0 rdinit=/init exqlem.test=1" bash linux/build.sh kernel
+          grep -Fx CONFIG_SH_DP5_EXQLEM=y build/linux/out-dp5/kbuild/.config
           grep -Fx CONFIG_BOOT_LINK_OFFSET=0x00800000 build/linux/out-dp5/kbuild/.config
           grep -Fx CONFIG_MEMORY_SIZE=0x00800000 build/linux/out-dp5/kbuild/.config
           cross=build/linux/out-br/host/bin/sh4aeb-buildroot-linux-musl-
           "${cross}nm" -n build/linux/out-dp5/kbuild/arch/sh/boot/compressed/vmlinux > build/exqlem-loader/compressed.nm
-          python3 - <<'PY'
-          from pathlib import Path
-          symbols = {p[2]: int(p[0], 16) for l in Path('build/exqlem-loader/compressed.nm').read_text().splitlines() if len(p := l.split()) == 3}
-          end = (symbols['_end'] & 0x1fffffff) + 0x10000
-          assert 0x0c800000 < end <= 0x0c9ff000, hex(end)
-          PY
+          python3 loader-dp5/scripts/check_layout.py --exqlem \
+            --zimage build/linux/out-dp5/zImage --nm build/exqlem-loader/compressed.nm
       - name: Assemble flat DP5LP install package
         run: |
           python3 loader-dp5/scripts/mkpkg_htm.py write build/package/DP5LP

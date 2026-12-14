@@ -8,6 +8,7 @@ usage: python3 -I -X utf8 scripts/check_layout.py --zimage PATH --nm NM_OF_COMPR
 import argparse
 import re
 import sys
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -15,8 +16,13 @@ ap = argparse.ArgumentParser()
 ap.add_argument('--zimage', required=True)
 ap.add_argument('--nm', required=True)
 ap.add_argument('--heap', default='0x10000')
+ap.add_argument('--exqlem', action='store_true')
 a = ap.parse_args()
-t = (ROOT / 'src' / 'dp5_plan.h').read_text(encoding='utf-8')
+# Read the selected macro definitions, not the first textual branch.
+cmd = ['gcc', '-E', '-dM', '-x', 'c']
+if a.exqlem:
+    cmd.append('-DDP5_EXQLEM=1')
+t = subprocess.check_output(cmd + [str(ROOT / 'src' / 'dp5_plan.h')], text=True)
 g = lambda n: int(re.search(r'#define %s\s+(0x[0-9A-Fa-f]+)u' % n, t).group(1), 16)
 zphys, stub, tail, limit = g('DP5_ZIMG_PHYS'), g('DP5_STUB_PHYS'), g('DP5_ZIMG_TAIL'), g('DP5_BAND_LIMIT_PHYS')
 size = Path(a.zimage).stat().st_size

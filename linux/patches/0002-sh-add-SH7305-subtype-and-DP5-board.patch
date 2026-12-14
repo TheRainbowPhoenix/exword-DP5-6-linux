@@ -51,13 +51,14 @@ index 7d04db4..389647a 100644
  
  endmenu
  
-@@ -691,6 +717,10 @@ config ZERO_PAGE_OFFSET
+@@ -691,6 +717,11 @@ config ZERO_PAGE_OFFSET
  
  config BOOT_LINK_OFFSET
  	hex
 +	# DP5: the zImage must lie inside the 8 MiB RAM of the DATAPLUS 5, above the frame buffer
 +	# used by the OS (it ends at 0x0c252800) and above the unpacked kernel (_end < 0x0c200000).
 +	# 0x00254000 is the start of the largest RAM band that looked unused.
++	default "0x00800000" if SH_DP5_EXQLEM
 +	default "0x00254000" if SH_DP5
  	default "0x00210000" if SH_SHMIN
  	default "0x00810000" if SH_7780_SOLUTION_ENGINE
@@ -66,7 +67,7 @@ diff --git a/arch/sh/boards/Kconfig b/arch/sh/boards/Kconfig
 index 57e6a30..b023f3d 100644
 --- a/arch/sh/boards/Kconfig
 +++ b/arch/sh/boards/Kconfig
-@@ -382,6 +382,15 @@ config SH_DP10
+@@ -382,6 +382,22 @@ config SH_DP10
  	  that is run as an add-in program, and it uses the LCD frame
  	  buffer at physical 0x0CA00000 and a built-in initramfs.
  
@@ -78,6 +79,13 @@ index 57e6a30..b023f3d 100644
 +	  The kernel is started by a loader (boot protocol as DP10 v1) with the
 +	  MMU off. RAM is 8 MiB at physical 0x0C000000; the OS frame buffer at
 +	  physical 0x0C200000 is reserved.
++
++config SH_DP5_EXQLEM
++	bool "ExQlem emulator RAM and CPU profile"
++	depends on SH_DP5
++	help
++	  Use ExQlem's SH7305 peripheral map and 16 MiB backing RAM.
++	  This is an emulator-only profile, not a physical hardware build.
 +
  source "arch/sh/boards/mach-r2d/Kconfig"
  source "arch/sh/boards/mach-highlander/Kconfig"
@@ -127,7 +135,22 @@ diff --git a/arch/sh/kernel/cpu/sh4/probe.c b/arch/sh/kernel/cpu/sh4/probe.c
 index ef4dd62..feefb27 100644
 --- a/arch/sh/kernel/cpu/sh4/probe.c
 +++ b/arch/sh/kernel/cpu/sh4/probe.c
-@@ -143,6 +143,13 @@ void cpu_probe(void)
+@@ -27,6 +27,14 @@ void cpu_probe(void)
+ 	pvr = (__raw_readl(CCN_PVR) >> 8) & 0xffffff;
+ 	prr = (__raw_readl(CCN_PRR) >> 4) & 0xff;
+ 	cvr = (__raw_readl(CCN_CVR));
+ 
++#ifdef CONFIG_SH_DP5_EXQLEM
++	/* ExQlem uses a SH7785 core for its SH7305 peripheral platform.
++	 * Select the board's DSP/no-FPU cache profile explicitly. */
++	pvr = 0x10300b;
++	prr = 0xc0;
++	cvr = 0x43440110;
++#endif
++
+ 	/*
+ 	 * Setup some sane SH-4 defaults for the icache
+@@ -143,6 +151,13 @@ void cpu_probe(void)
  		break;
  	case 0x300b:
  		switch (prr) {

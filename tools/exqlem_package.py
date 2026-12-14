@@ -68,7 +68,11 @@ def install(source, overlay, package):
             assert b"\n" not in data.replace(b"\r\n", b"")
             data = bytes(v ^ KEY2[i % 16] for i, v in enumerate(data))
         (content / path.name).write_bytes(data)
-    record = APP.encode().ljust(32, b"\0") + KEY1 + b"DP5 Linux".ljust(132, b"\0")
+    # libexword-re extracts the registry name from the plain package title.
+    title = re.search(rb"<title>([^<]+)</title>", (package / "diction.htm").read_bytes())
+    if not title or len(title[1]) >= 132:
+        raise ValueError("invalid diction.htm title")
+    record = APP.encode().ljust(32, b"\0") + KEY1 + title[1].ljust(132, b"\0")
     (overlay / "admini.inf").write_bytes(b"".join(rows) + record)
     return {"ids": ids + [APP], "kernel_bytes": len(kernel),
             "kernel_sha256": hashlib.sha256(kernel).hexdigest(),

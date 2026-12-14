@@ -11,9 +11,13 @@ echo
 echo "=== DATAPLUS 5 Linux (BusyBox sh) ==="
 uname -a
 # A positive marker from a real userspace shell, not from the loader/kernel.
-if [ "$(uname -s)" = Linux ] && ls /bin/sh >/dev/null; then
-    sh -c 'echo EXQLEM USERSPACE OK'
-fi
+case "$(cat /proc/cmdline)" in
+    *exqlem.test=1*)
+        if [ "$(uname -s)" = Linux ] && ls /bin/sh >/dev/null; then
+            sh -c 'echo EXQLEM USERSPACE OK'
+        fi
+        ;;
+esac
 echo "keys: SYMBOL+q..p = 1..0, SHIFT = capitals, BACK = Ctrl-C"
 while true; do
 	setsid sh -c 'exec sh </dev/ttyDP0 >/dev/ttyDP0 2>&1' &

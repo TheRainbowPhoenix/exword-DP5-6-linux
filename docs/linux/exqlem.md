@@ -9,7 +9,10 @@ Neptune's EX-word loader uses a firmware-facing bounce buffer and a separate
 high RAM arena on A8500. ExQlem currently exposes 16 MiB of RAM starting at
 physical 0x0c000000. The experimental DP5 compressed image is linked/staged
 at physical 0x0c800000 (P1 0x8c800000), its uncached stub at 0x0c9ff000.
-The Linux kernel still manages the original lower 8 MiB. The existing
+The Linux kernel still manages the original lower 8 MiB. The visible
+`CONFIG_SH_DP5_EXQLEM` board option selects the compressed link offset and
+the SH7305 DSP/no-FPU profile despite the emulator's SH7785 CPU core ID.
+The existing
 position-independent P2 stub masks interrupts, purges caches, stops the
 timers/DMA, disables and invalidates the MMU, and jumps to the compressed
 kernel. These addresses are emulator assumptions, not a proof of compatibility

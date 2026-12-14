@@ -33,6 +33,7 @@ extern const u8 stub_blob_start[], stub_blob_end[];
  * physical staging RAM ourselves, independent of the ROM's pointer checks. */
 #define CHUNK 4096
 static u8 read_bounce[CHUNK] __attribute__((aligned(4)));
+static char path_bounce[320] __attribute__((aligned(4)));
 #else
 #define CHUNK 0x10000
 #endif
@@ -59,6 +60,23 @@ static void lcd_flush(void) {
     volatile u32 *dm = (volatile u32 *)0xFE008050u; /* +0 SAR3、+4 DAR3、+8 TCR3、+0xC CHCR3 */
     volatile u16 *dmaor = (volatile u16 *)0xFE008060u;
     u32 w;
+#ifdef DP5_EXQLEM
+    /* Neptune's full-screen LCD window, including EX-word's 40 hidden
+     * panel rows. Keep the firmware from interleaving its own commands. */
+    u32 irq_state = arch_mask_irq();
+    const u16 bounds[2][4] = {{0, 0, 2, 15}, {0, 40, 1, 103}};
+    for (unsigned axis = 0; axis < 2; axis++) {
+        *portr &= 0xEFu;
+        arch_synco();
+        *lcd = (u16)(0x2Au + axis);
+        arch_synco();
+        *portr |= 0x10u;
+        for (unsigned b = 0; b < 4; b++) {
+            *lcd = bounds[axis][b];
+            arch_synco();
+        }
+    }
+#endif
     *portr = (u8)(*portr & 0xEFu);
     arch_synco();
     *lcd = 0x002Cu;
@@ -74,6 +92,9 @@ static void lcd_flush(void) {
     for (w = 0x00400000u; w != 0u; w--) {
         if (dm[3] & 2u) break;
     }
+#ifdef DP5_EXQLEM
+    arch_set_sr(irq_state);
+#endif
 }
 
 /* ---- 行バッファ ---- */
@@ -204,7 +225,14 @@ int main(void *arg) {
     arch_ocbp_range(DP5_ZIMG_P1, (DP5_STUB_PHYS + DP5_STUB_MAX - DP5_ZIMG_PHYS) / 32u);
 
     for (k = 0; k < NCAND; k++) {
+#ifdef DP5_EXQLEM
+        for (i = 0; i + 1 < sizeof(path_bounce) && cands[k].path[i]; i++)
+            path_bounce[i] = cands[k].path[i];
+        path_bounce[i] = 0;
+        fd = arch_svc((int)path_bounce, MODE_RD, 0, N_OPEN);
+#else
         fd = arch_svc((int)cands[k].path, MODE_RD, 0, N_OPEN);
+#endif
         s_s("OPEN ");
         s_s(cands[k].name);
         s_s(" -> ");

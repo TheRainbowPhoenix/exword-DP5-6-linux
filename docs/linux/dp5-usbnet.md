@@ -99,11 +99,18 @@ not Internet reachability or physical-device compatibility.
 Run 49206341114 reached the first guest-originated gateway echo reply,
 then stalled. The final PC 0x8c00516c resolves inside default_idle
 (0x8c005154), and the bridge recorded long gaps in USB traffic. The
-emulator network profile now uses generic IRQ-enabled polling idle
-instead of SuperH SLEEP. This is a targeted workaround for suspected
-emulated idle/timer progress, not proof of the underlying QEMU bug.
-Hardware builds are unchanged. The test still requires all original
-network operations, a zero guest exit status and a complete transcript.
+emulator network profile initially tried generic IRQ-enabled polling
+idle instead of SuperH SLEEP. Run 49207985954 reproduced the identical
+stall even with polling idle. The actual failed kernel config shows
+CONFIG_POSIX_TIMERS disabled, and System.map resolves sys_alarm and
+sys_setitimer to the weak sys_ni_syscall ENOSYS stub. BusyBox fancy
+ping sends one packet then schedules subsequent sends using ITIMER_REAL.
+This explains the stall without requiring a USB or idle defect.
+Enable CONFIG_POSIX_TIMERS in the USB networking fragment, restore the
+normal SH idle path, assert real timer syscall implementations at build
+time and require a two-packet loopback ping before any outbound USB test.
+The test still requires all original network operations, a zero guest
+exit status and a complete transcript.
 
 ## Native network programming showcase
 

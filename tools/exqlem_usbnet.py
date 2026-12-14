@@ -112,7 +112,8 @@ def telnet_probe(token, outbound=False, showcase=False):
     if outbound:
         assert closed, "outbound shell timed out before exiting"
         assert b"DP5-OUTBOUND-STATUS-0" in lines, transcript
-        for marker in (b"DP5 GATEWAY PING PASS", b"DP5 ROUTED PING PASS",
+        for marker in (b"DP5 LOCAL INTERVAL TIMER PASS", b"DP5 GATEWAY PING PASS",
+                       b"DP5 ROUTED PING PASS",
                        b"DP5 DNS AND NAME PING PASS", b"DP5 OUTBOUND PASS",
                        f"DP5 HTTP {token}".encode(), f"DP5 TCP {token}".encode(),
                        f"DP5 TELNET {token}".encode()):
@@ -290,7 +291,7 @@ def verify_usbnet(port, usbip, tools, out, start_telnet):
         (out / "usb-outbound-verified.json").write_text(json.dumps({
             "guest": GUEST_IP, "gateway": HOST_IP, "upstream": "198.18.0.2",
             "topology": "USB CDC ECM -> native runner IP forwarding -> isolated veth Ethernet",
-            "ping_gateway": "passed", "ping_routed": "passed",
+            "local_interval_timer": "passed", "ping_gateway": "passed", "ping_routed": "passed",
             "dns": token + ".dp5.test", "ping_by_name": "passed",
             "http": "passed", "netcat": "passed", "telnet_client": "passed", "token": token,
             "upstream_events": events}, indent=2))

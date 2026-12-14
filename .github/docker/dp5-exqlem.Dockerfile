@@ -11,8 +11,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # ExQlem ships these runtime helpers from the same revision as QEMU.
 # Provide a stable DP5-specific export location for the host harness.
-RUN test -s /usr/share/exqlem/usb-tools/usbhost.py && \
-    test -s /usr/share/exqlem/usb-tools/usbip_bridge.py && \
+RUN for helper in usbhost.py usbip_bridge.py; do \
+      test -s "/usr/share/exqlem/usb-tools/$helper" || { \
+        echo "Incompatible ExQlem base: missing USB/IP runtime helper $helper" >&2; exit 1; }; \
+    done && \
     install -d /opt/dp5/usb-tools && \
     install -m 0644 /usr/share/exqlem/usb-tools/usbhost.py \
       /usr/share/exqlem/usb-tools/usbip_bridge.py /opt/dp5/usb-tools/ && \

@@ -2,7 +2,7 @@ name: DP5 Linux on ExQlem
 
 on:
   push:
-    branches: [prototype/dp5, ci/dp5-exqlem-container]
+    branches: [prototype/dp5]
   pull_request:
     branches: [prototype/dp5]
   workflow_dispatch:
@@ -194,8 +194,10 @@ jobs:
             build/exqlem-loader/compressed.nm
           include-hidden-files: true
           if-no-files-found: error
-      - name: Pull ExQlem container and fetch pinned stock ROM fixture
+      - name: Pull compatible ExQlem container and fetch pinned stock ROM fixture
         uses: ./.github/actions/fetch-exqlem
+        with:
+          require-usb-tools: 'true'
       - name: Prepare cached DP5 emulator image and USB/IP helpers
         uses: ./.github/actions/prepare-dp5-exqlem
       - name: Install Linux USB/IP and native CDC Ethernet host driver

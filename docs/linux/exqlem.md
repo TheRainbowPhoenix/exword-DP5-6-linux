@@ -59,7 +59,10 @@ Cache hits load the saved image rather than rebuilding it. The handoff-only
 job can use the unmodified base image.
 
 The base image must include the revision-matched USB/IP helpers at
-`/usr/share/exqlem/usb-tools/`. The derived image validates and exports them
+`/usr/share/exqlem/usb-tools/`. The full Linux job checks those files and
+imports before building the derived image. Rolling tags (`latest`, `testing`)
+are retried for at most 15 minutes while an upstream image is publishing;
+explicit digest or commit pins fail immediately if incompatible. The derived image validates and exports them
 to the runner with docker cp; no ExQlem source checkout or cross-repository
 token is required. The OCI source revision is checked on cache hits and
 misses. No emulator ZIP or host QEMU libraries are needed.

@@ -33,6 +33,113 @@ __asm__ int write(int fd, const char *buf, int n)
     "rts"
     "nop"
 }
+__asm__ int read(int fd, void *buf, int n)
+{
+    "mov #3,r3"
+    "trapa #31"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "rts"
+    "nop"
+}
+__asm__ int open(const char *path, int flags, int mode)
+{
+    "mov #5,r3"
+    "trapa #31"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "rts"
+    "nop"
+}
+__asm__ int close(int fd)
+{
+    "mov #6,r3"
+    "trapa #31"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "rts"
+    "nop"
+}
+__asm__ int unlink(const char *path)
+{
+    "mov #10,r3"
+    "trapa #31"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "rts"
+    "nop"
+}
+__asm__ int lseek(int fd, int offset, int whence)
+{
+    "mov #19,r3"
+    "trapa #31"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "rts"
+    "nop"
+}
+__asm__ void exit(int status)
+{
+    "mov #1,r3"
+    "trapa #31"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "or r0,r0"
+    "loop: bra loop"
+    "nop"
+}
+unsigned int strlen(const char *s)
+{
+    unsigned int n = 0;
+    while (s[n]) n++;
+    return n;
+}
+int strcmp(const char *a, const char *b)
+{
+    while (*a && *a == *b) { a++; b++; }
+    return (unsigned char)*a - (unsigned char)*b;
+}
+void *memcpy(void *dest, const void *src, unsigned int n)
+{
+    unsigned char *d = dest;
+    const unsigned char *s = src;
+    unsigned int i;
+    for (i = 0; i < n; i++) d[i] = s[i];
+    return dest;
+}
+void *memset(void *dest, int value, unsigned int n)
+{
+    unsigned char *d = dest;
+    unsigned int i;
+    for (i = 0; i < n; i++) d[i] = value;
+    return dest;
+}
+int atoi(const char *s)
+{
+    int sign = 1, n = 0;
+    while (*s == ' ' || *s == 9) s++;
+    if (*s == '-') { sign = -1; s++; }
+    else if (*s == '+') s++;
+    while (*s >= '0' && *s <= '9') { n = n * 10 + *s - '0'; s++; }
+    return sign * n;
+}
 int putchar(int c)
 {
     char v = c;
@@ -52,16 +159,15 @@ int puts(const char *s)
     if (n < 0 || putchar(10) < 0) return -1;
     return n + 1;
 }
-/* A deliberately small printf: literal text, %% and %s/%c/%d. */
-static int putnum(int v)
+/* A deliberately small printf: literal text, %% and %s/%c/%d/%u/%x. */
+static int putnum(unsigned int u, int radix, int neg)
 {
     char buf[12];
-    unsigned int u = v;
     int i = 12;
     int n;
-    if (v < 0) u = 0u - u;
-    do { buf[--i] = '0' + u % 10u; u /= 10u; } while (u);
-    if (v < 0) buf[--i] = '-';
+    if (neg) u = 0u - u;
+    do { buf[--i] = "0123456789abcdef"[u % radix]; u /= radix; } while (u);
+    if (neg) buf[--i] = '-';
     n = 12 - i;
     if (write(1, buf + i, n) != n) return -1;
     return n;
@@ -80,7 +186,9 @@ int printf(const char *fmt, ...)
         fmt++;
         if (*fmt == '%') { n = putchar('%'); if (n >= 0) n = 1; }
         else if (*fmt == 's') { n = putstr(*(char **)args); args += 4; }
-        else if (*fmt == 'd') { n = putnum(*(int *)args); args += 4; }
+        else if (*fmt == 'd') { n = putnum(*(unsigned int *)args, 10, *(int *)args < 0); args += 4; }
+        else if (*fmt == 'u') { n = putnum(*(unsigned int *)args, 10, 0); args += 4; }
+        else if (*fmt == 'x') { n = putnum(*(unsigned int *)args, 16, 0); args += 4; }
         else if (*fmt == 'c') { n = putchar(*(int *)args); args += 4; if (n >= 0) n = 1; }
         else return -1;
         if (n < 0) return -1;

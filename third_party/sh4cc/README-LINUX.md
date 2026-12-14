@@ -9,3 +9,13 @@ output. Existing EDL/PE/flat targets are retained. The Linux runtime
 uses the Linux SH syscall ABI (r3, trapa #31), not the Neptune ABI.
 The small stdio subset supports puts, putchar and printf with literal
 text, %%, %s, %c and %d. This is not a full libc or full ISO C compiler.
+
+Linux runtime additions: read/write/open/close/unlink/lseek/exit, basic
+string and memory routines, atoi, and unsigned/hex formatting. open takes
+three explicit arguments; syscall errors are negative Linux errno values,
+not a complete libc errno interface. The initramfs adds arrays.c (sort,
+recursion), fileio.c (create/write/seek/read/unlink), args.c (argc/argv,
+string and numeric conversion). All are compiled and run on the guest,
+and their exact output is checked in CI. The Buildroot compiler is
+already configured for big-endian no-FPU SH4A; do not pass explicit
+-m4a-nofpu/-mb when linking its default musl sysroot.

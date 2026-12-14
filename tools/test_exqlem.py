@@ -5,7 +5,7 @@ from pathlib import Path
 from exqlem_package import install, KEY1, KEY2
 from exqlem_boot import (decode_vram, font_map, WIDTH, HEIGHT, MARKER,
                          MACHINE, userspace_ready, shell_command_completed,
-                         COMPILER_MARKER, HELLO_OUTPUT, compiler_completed)
+                         COMPILER_MARKER, HELLO_OUTPUT, C_EXAMPLES, compiler_completed)
 
 
 class TestInstalledLayout(unittest.TestCase):
@@ -59,9 +59,10 @@ class TestInstalledLayout(unittest.TestCase):
     def test_compiler_requires_real_output_and_marker(self):
         self.assertFalse(compiler_completed(COMPILER_MARKER))
         self.assertFalse(compiler_completed(HELLO_OUTPUT))
-        self.assertTrue(compiler_completed(HELLO_OUTPUT + "\n" + COMPILER_MARKER))
-        self.assertFalse(compiler_completed(HELLO_OUTPUT + "\n" + COMPILER_MARKER +
-                                            "\nSH4CC NATIVE CHECK FAILED"))
+        good = "\n".join((HELLO_OUTPUT, COMPILER_MARKER, *C_EXAMPLES))
+        self.assertFalse(compiler_completed(HELLO_OUTPUT + "\n" + COMPILER_MARKER))
+        self.assertTrue(compiler_completed(good))
+        self.assertFalse(compiler_completed(good + "\nSH4CC NATIVE CHECK FAILED"))
 
     def test_shell_requires_echo_and_output(self):
         self.assertFalse(shell_command_completed("# echo exqlem\n#"))

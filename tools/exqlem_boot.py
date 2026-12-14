@@ -29,6 +29,8 @@ MACHINE = "EXQLEM MACHINE sh4a_nofpueb"
 COMMAND = "echo exqlem"
 COMPILER_MARKER = "SH4CC NATIVE COMPILE LINK RUN OK"
 HELLO_OUTPUT = "Hello from sh4cc 42"
+C_EXAMPLES = ("C arrays 12345 fib=55", "C file linux bytes=5",
+              "C args exword 42 hex=2a", "SH4CC C EXAMPLES PASS")
 
 
 def userspace_ready(text):
@@ -44,6 +46,7 @@ def userspace_ready(text):
 def compiler_completed(text):
     lines = [line.strip() for line in text.splitlines()]
     return (COMPILER_MARKER in lines and HELLO_OUTPUT in lines and
+            all(expected in lines for expected in C_EXAMPLES) and
             "SH4CC NATIVE CHECK FAILED" not in text)
 
 
@@ -362,7 +365,8 @@ def boot(args):
                 (out / "sh4cc-verified.json").write_text(json.dumps({
                     "compiler": "native Neptune SH4CC",
                     "source": "/examples/hello.c",
-                    "output": HELLO_OUTPUT, "exit_status": 42}, indent=2))
+                    "output": HELLO_OUTPUT, "exit_status": 42,
+                    "examples": list(C_EXAMPLES)}, indent=2))
                 print("DP5 NATIVE SH4CC COMPILE LINK RUN PASS", flush=True)
                 # Exercise the actual KEYSC -> tty -> BusyBox -> LCD path.
                 # AUDIO/F12 maps to space in this DP5 keyboard driver.

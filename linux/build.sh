@@ -135,7 +135,14 @@ file /bin/shlink $SH4CC_OUT/shlink 0755 0 0
 file /bin/cc $SH4CC_SRC/cc 0755 0 0
 file /lib/sh4cc/linuxrt.obj $SH4CC_OUT/linuxrt.obj 0644 0 0
 file /include/stdio.h $SH4CC_SRC/include/stdio.h 0644 0 0
+file /include/string.h $SH4CC_SRC/include/string.h 0644 0 0
+file /include/unistd.h $SH4CC_SRC/include/unistd.h 0644 0 0
+file /include/fcntl.h $SH4CC_SRC/include/fcntl.h 0644 0 0
+file /include/stdlib.h $SH4CC_SRC/include/stdlib.h 0644 0 0
 file /examples/hello.c $SH4CC_SRC/hello.c 0644 0 0
+file /examples/arrays.c $SH4CC_SRC/arrays.c 0644 0 0
+file /examples/fileio.c $SH4CC_SRC/fileio.c 0644 0 0
+file /examples/args.c $SH4CC_SRC/args.c 0644 0 0
 file /examples/sh4cc-test $SH4CC_SRC/selftest.sh 0755 0 0
 EOF
             fi

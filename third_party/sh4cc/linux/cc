@@ -1,0 +1,19 @@
+#!/bin/sh
+# A small native compiler driver for a single C translation unit.
+set -e
+if [ "$#" -eq 1 ]; then
+    source=$1
+    output=a.out
+elif [ "$#" -eq 3 ] && [ "$2" = -o ]; then
+    source=$1
+    output=$3
+else
+    echo "usage: cc source.c [-o executable]" >&2
+    exit 2
+fi
+tmp=/tmp/sh4cc-$$
+mkdir "$tmp"
+trap 'rm -rf "$tmp"' EXIT
+sh4cc -I /include "$source" -o "$tmp/program.o"
+shlink -f linux -o "$output" /lib/sh4cc/linuxrt.obj "$tmp/program.o"
+chmod +x "$output"

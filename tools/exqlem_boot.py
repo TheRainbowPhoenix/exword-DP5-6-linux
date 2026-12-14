@@ -27,6 +27,8 @@ VRAM = 0x0C200000
 MARKER = "EXQLEM USERSPACE OK"
 MACHINE = "EXQLEM MACHINE sh4a_nofpueb"
 COMMAND = "echo exqlem"
+COMPILER_MARKER = "SH4CC NATIVE COMPILE LINK RUN OK"
+HELLO_OUTPUT = "Hello from sh4cc 42"
 
 
 def userspace_ready(text):
@@ -37,6 +39,12 @@ def userspace_ready(text):
             any(re.match(r"^#(?:\s|$)", line) for line in lines) and
             "EXQLEM USERSPACE CHECK FAILED" not in text and
             "[: not found" not in text)
+
+
+def compiler_completed(text):
+    lines = [line.strip() for line in text.splitlines()]
+    return (COMPILER_MARKER in lines and HELLO_OUTPUT in lines and
+            "SH4CC NATIVE CHECK FAILED" not in text)
 
 
 def shell_command_completed(text):
@@ -346,6 +354,16 @@ def boot(args):
                     "kernel_sha256": report["kernel_sha256"],
                     "interactive_command": "pending"}, indent=2))
                 print("DP5 LINUX USERSPACE BOOT PASS", flush=True)
+                def compiler_ready(text):
+                    if "SH4CC NATIVE CHECK FAILED" in text:
+                        raise RuntimeError("native SH4CC compile/link/run failed")
+                    return compiler_completed(text)
+                wait_console(qmp, out, glyphs, compiler_ready, "linux-sh4cc", 120)
+                (out / "sh4cc-verified.json").write_text(json.dumps({
+                    "compiler": "native Neptune SH4CC",
+                    "source": "/examples/hello.c",
+                    "output": HELLO_OUTPUT, "exit_status": 42}, indent=2))
+                print("DP5 NATIVE SH4CC COMPILE LINK RUN PASS", flush=True)
                 # Exercise the actual KEYSC -> tty -> BusyBox -> LCD path.
                 # AUDIO/F12 maps to space in this DP5 keyboard driver.
                 for key in ["e", "c", "h", "o", "f12", "e", "x", "q", "l", "e", "m", "ret"]:
@@ -356,6 +374,9 @@ def boot(args):
                     "boot": "stock ROM Library -> DP5LP -> Linux -> BusyBox",
                     "kernel_sha256": report["kernel_sha256"],
                     "machine": "sh4a_nofpueb",
+                    "native_compiler": "sh4cc + shlink",
+                    "compiled_program_output": HELLO_OUTPUT,
+                    "compiled_program_exit_status": 42,
                     "interactive_command": COMMAND,
                     "interactive_output": "exqlem"}, indent=2))
                 print("EXQLEM DP5 LINUX BOOT AND INTERACTIVE SHELL PASS", flush=True)

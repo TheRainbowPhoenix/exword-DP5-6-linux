@@ -120,6 +120,25 @@ do_kernel() {
                 DP5_BUSYBOX=$BB_BIN
             fi
             sed -e "s|@BUSYBOX@|$DP5_BUSYBOX|" -e "s|@INIT@|$HERE/rootfs-dp5/init|" "$HERE/rootfs-dp5/initramfs.list.in" > "$INITRAMFS_SRC"
+            if [ "${DP5_EXQLEM:-0}" = 1 ]; then
+                SH4CC_OUT="$LX/sh4cc-dp5"
+                SH4CC_SRC="$TOP/third_party/sh4cc/linux"
+                bash "$TOP/tools/build-sh4cc-linux.sh" "$CROSS_COMPILE" "$SH4CC_OUT"
+                cat >> "$INITRAMFS_SRC" <<EOF
+dir /tmp 01777 0 0
+dir /include 0755 0 0
+dir /lib 0755 0 0
+dir /lib/sh4cc 0755 0 0
+dir /examples 0755 0 0
+file /bin/sh4cc $SH4CC_OUT/sh4cc 0755 0 0
+file /bin/shlink $SH4CC_OUT/shlink 0755 0 0
+file /bin/cc $SH4CC_SRC/cc 0755 0 0
+file /lib/sh4cc/linuxrt.obj $SH4CC_OUT/linuxrt.obj 0644 0 0
+file /include/stdio.h $SH4CC_SRC/include/stdio.h 0644 0 0
+file /examples/hello.c $SH4CC_SRC/hello.c 0644 0 0
+file /examples/sh4cc-test $SH4CC_SRC/selftest.sh 0755 0 0
+EOF
+            fi
         fi
     else
         cp "$BR_OUT/images/rootfs.cpio" "$OUT/rootfs.cpio"

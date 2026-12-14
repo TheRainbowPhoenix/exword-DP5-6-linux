@@ -139,6 +139,11 @@ jobs:
             build/linux/out-dp5/dp5-initramfs.list
             build/linux/busybox-dp5/busybox.strip
             build/linux/busybox-dp5/busybox.config
+            build/linux/sh4cc-dp5/sh4cc
+            build/linux/sh4cc-dp5/shlink
+            build/linux/sh4cc-dp5/linuxrt.obj
+            build/linux/sh4cc-dp5/*.elf.txt
+            build/linux/sh4cc-dp5/host/hello.elf.txt
             build/exqlem-loader/dp5ld.elf
             build/exqlem-loader/dp5ld.dis
             build/exqlem-loader/compressed.nm

@@ -10,6 +10,9 @@ file /bin/busybox @BUSYBOX@ 0755 0 0
 slink /bin/sh busybox 0777 0 0
 slink /bin/test busybox 0777 0 0
 slink /bin/[ busybox 0777 0 0
+slink /bin/chmod busybox 0777 0 0
+slink /bin/rm busybox 0777 0 0
+slink /bin/mkdir busybox 0777 0 0
 slink /bin/cat busybox 0777 0 0
 slink /bin/echo busybox 0777 0 0
 slink /bin/head busybox 0777 0 0

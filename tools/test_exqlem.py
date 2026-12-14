@@ -4,7 +4,8 @@ import unittest
 from pathlib import Path
 from exqlem_package import install, KEY1, KEY2
 from exqlem_boot import (decode_vram, font_map, WIDTH, HEIGHT, MARKER,
-                         MACHINE, userspace_ready, shell_command_completed)
+                         MACHINE, userspace_ready, shell_command_completed,
+                         COMPILER_MARKER, HELLO_OUTPUT, compiler_completed)
 
 
 class TestInstalledLayout(unittest.TestCase):
@@ -54,6 +55,13 @@ class TestInstalledLayout(unittest.TestCase):
         self.assertTrue(userspace_ready(good))
         self.assertTrue(userspace_ready(good + "[  255.030000] random: crng init done"))
         self.assertFalse(userspace_ready(good + "\nEXQLEM USERSPACE CHECK FAILED"))
+
+    def test_compiler_requires_real_output_and_marker(self):
+        self.assertFalse(compiler_completed(COMPILER_MARKER))
+        self.assertFalse(compiler_completed(HELLO_OUTPUT))
+        self.assertTrue(compiler_completed(HELLO_OUTPUT + "\n" + COMPILER_MARKER))
+        self.assertFalse(compiler_completed(HELLO_OUTPUT + "\n" + COMPILER_MARKER +
+                                            "\nSH4CC NATIVE CHECK FAILED"))
 
     def test_shell_requires_echo_and_output(self):
         self.assertFalse(shell_command_completed("# echo exqlem\n#"))

@@ -70,3 +70,24 @@ a command. The boot milestone is saved separately even if keyboard testing
 fails. The installable DP5LP directory and raw/compressed Linux images,
 ELF, configuration, and symbols are uploaded before QEMU, independent of
 its exit status. These emulator packages must not be used on hardware.
+
+## Native C compilation inside DP5 Linux
+
+The Neptune C compiler and linker are vendored at the exact source commit
+1477c90611f70b4c6e8983b5854feb90c1706472; no GitHub checkout/API is needed during the build.
+They are cross-built as static SH4A big-endian Linux/musl executables and
+embedded in the ExQlem initramfs. The linker's new `-f linux` target emits
+native user-space ET_EXEC ELF with separate RX/RW segments and EF_SH4A_NOFPU.
+The small freestanding runtime implements Linux write/exit syscalls, puts,
+putchar and a limited printf (literal text, %s, %c, %d, %%).
+
+    cc /examples/hello.c -o /tmp/hello
+    /tmp/hello
+    echo $?
+
+Expected output: Hello from sh4cc 42; exit status 42. The image contains
+source, the compiler, the linker and a runtime object, but no precompiled
+hello executable. In CI /init runs the same native compile/link/execute
+sequence before opening the interactive shell. The QEMU harness requires
+both output and an explicit success marker, then tests keyboard input.
+This is a small C compiler, not GCC or a full Linux libc/sysroot.

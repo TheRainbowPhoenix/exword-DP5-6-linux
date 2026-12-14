@@ -1,0 +1,113 @@
+name: DP5 Linux on ExQlem
+
+on:
+  push:
+    branches: [prototype/dp5]
+  pull_request:
+    branches: [prototype/dp5]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dp5-exqlem-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  boot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      QEMU_URL: https://github.com/TheRainbowPhoenix/ExQlem/releases/download/testing/ExQlem-linux-x86_64.zip
+      FIXTURE_URL: https://github.com/TheRainbowPhoenix/EXeXS_test/releases/download/Test/exword-yamero-win.zip
+      FIXTURE_SHA256: 0fc3290f29e9c6506d01ca6cc3f6eb813aedb8fee2762b2d4c179c92b7411fd1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install build and emulator dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-sh4-linux-gnu binutils-sh4-linux-gnu build-essential \
+            bc bison flex rsync cpio unzip file wget patch perl \
+            python3 python3-pil libncurses-dev libssl-dev libelf-dev \
+            xz-utils libglib2.0-0t64 libslirp0 libjpeg-turbo8 \
+            libgtk-3-0t64 libepoxy0 libpixman-1-0
+      - name: Host regression tests and compile emulator loader
+        run: |
+          bash loader-dp5/scripts/run_host_test.sh
+          python3 -m unittest discover -s tools -p 'test_exqlem*.py' -v
+          bash tools/build-exqlem-loader.sh
+      - uses: actions/cache@v4
+        with:
+          path: |
+            build/linux/buildroot-2026.08.2
+            build/linux/out-br/host
+          key: dp5-buildroot-ubuntu24-${{ hashFiles('third_party/deps.lock', 'linux/configs/buildroot_dp10_defconfig') }}
+      - name: Build big-endian SH4A musl toolchain and DP5 Linux kernel
+        run: |
+          if [ ! -x build/linux/out-br/host/bin/sh4aeb-buildroot-linux-musl-gcc ]; then
+            make toolchain
+          fi
+          DP5_EXQLEM=1 BOARD=dp5 DP5_CMDLINE="console=ttyDP0 rdinit=/init" bash linux/build.sh kernel
+          grep -Fx CONFIG_BOOT_LINK_OFFSET=0x00800000 build/linux/out-dp5/kbuild/.config
+          grep -Fx CONFIG_MEMORY_SIZE=0x00800000 build/linux/out-dp5/kbuild/.config
+          cross=build/linux/out-br/host/bin/sh4aeb-buildroot-linux-musl-
+          "${cross}nm" -n build/linux/out-dp5/kbuild/arch/sh/boot/compressed/vmlinux > build/exqlem-loader/compressed.nm
+          python3 - <<'PY'
+          from pathlib import Path
+          symbols = {p[2]: int(p[0], 16) for l in Path('build/exqlem-loader/compressed.nm').read_text().splitlines() if len(p := l.split()) == 3}
+          end = (symbols['_end'] & 0x1fffffff) + 0x10000
+          assert 0x0c800000 < end <= 0x0c9ff000, hex(end)
+          PY
+      - name: Assemble flat DP5LP install package
+        run: |
+          python3 loader-dp5/scripts/mkpkg_htm.py write build/package/DP5LP
+          python3 loader-dp5/scripts/mkpkg_htm.py check build/package/DP5LP
+          touch build/package/DP5LP/fileinfo.cji
+          cp build/exqlem-loader/dp5ld.d01 build/package/DP5LP/
+          cp build/linux/out-dp5/zImage build/package/DP5LP/dp5kern.bin
+          sha256sum build/package/DP5LP/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DP5LP-ExQlem-only
+          path: |
+            build/package/DP5LP/
+            build/exqlem-loader/dp5ld.elf
+            build/exqlem-loader/dp5ld.dis
+            build/exqlem-loader/compressed.nm
+            build/linux/out-dp5/kbuild/.config
+          if-no-files-found: error
+      - name: Fetch released ExQlem and pinned stock ROM fixture
+        run: |
+          mkdir -p artifacts/exqlem artifacts/fixture
+          curl --fail --location --retry 3 "$QEMU_URL" -o artifacts/exqlem.zip
+          sha256sum artifacts/exqlem.zip
+          unzip -q artifacts/exqlem.zip -d artifacts/exqlem
+          curl --fail --location --retry 3 "$FIXTURE_URL" -o artifacts/fixture.zip
+          echo "$FIXTURE_SHA256  artifacts/fixture.zip" | sha256sum -c
+          unzip -q artifacts/fixture.zip -d artifacts/fixture
+      - name: Boot stock Library and run a real Linux shell command
+        run: |
+          qemu=$(find artifacts/exqlem -type f -name qemu-system-sh4eb -print -quit)
+          plugin=$(find artifacts/exqlem -type f -name spu_plugin.so -print -quit)
+          rom=$(find artifacts/fixture -type f -name ROM32A.BIN -print -quit)
+          test -n "$qemu" && test -n "$plugin" && test -n "$rom"
+          chmod +x "$qemu"
+          "$qemu" --version
+          python3 -u tools/exqlem_boot.py \
+            --qemu "$qemu" --plugin "$plugin" \
+            --fixture "$(dirname "$(dirname "$rom")")" \
+            --package build/package/DP5LP --out build/exqlem-evidence
+      - name: Upload boot evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: DP5-ExQlem-boot-evidence
+          path: |
+            build/exqlem-evidence/
+            build/exqlem-loader/*.nm
+            build/exqlem-loader/*.dis
+          if-no-files-found: warn

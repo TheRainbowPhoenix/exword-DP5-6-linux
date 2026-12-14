@@ -1,0 +1,52 @@
+"""Host-only checks for the installed layout and exact console evidence."""
+import tempfile
+import unittest
+from pathlib import Path
+from exqlem_package import install, KEY1, KEY2
+from exqlem_boot import decode_vram, font_map, WIDTH, HEIGHT, MARKER
+
+
+class TestInstalledLayout(unittest.TestCase):
+    def test_install_encrypts_metadata_and_registers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, overlay, package = [root / n for n in ("source", "overlay", "package")]
+            source.mkdir()
+            package.mkdir()
+            (source / "admini.inf").write_bytes(b"")
+            html = b"<html>\r\n<head>\r\n"
+            (package / "diction.htm").write_bytes(html)
+            (package / "dp5ld.d01").write_bytes(b"CASIODICPLUGIN10dp5ld\0" + bytes(150))
+            (package / "dp5kern.bin").write_bytes(bytes(4096))
+            result = install(source, overlay, package)
+            self.assertEqual(result["ids"], ["DP5LP"])
+            row = (overlay / "admini.inf").read_bytes()
+            self.assertEqual(len(row), 180)
+            self.assertEqual(row[:5], b"DP5LP")
+            self.assertEqual(row[32:48], KEY1)
+            content = overlay / "DP5LP/_CONTENT"
+            encrypted = (content / "diction.htm").read_bytes()
+            self.assertEqual(bytes(v ^ KEY2[i % 16] for i, v in enumerate(encrypted)), html)
+            self.assertTrue((overlay / "DP5LP/_USER").is_dir())
+            self.assertEqual((source / "admini.inf").read_bytes(), b"")
+
+    def test_exact_console_marker(self):
+        glyphs = font_map()
+        raw = bytearray(WIDTH * HEIGHT * 2)
+        for i, char in enumerate(MARKER):
+            for y, row in enumerate(glyphs[char]):
+                for x in range(8):
+                    if row & (0x80 >> x):
+                        offset = (y * WIDTH + i*8 + x) * 2
+                        raw[offset:offset+2] = b"\xff\xff"
+        self.assertIn(MARKER, decode_vram(raw, glyphs))
+        raw[0:2] = b"\xf8\x00"
+        self.assertNotIn(MARKER, decode_vram(raw, glyphs))
+
+    def test_truncated_vram_rejected(self):
+        with self.assertRaises(ValueError):
+            decode_vram(b"", font_map())
+
+
+if __name__ == "__main__":
+    unittest.main()

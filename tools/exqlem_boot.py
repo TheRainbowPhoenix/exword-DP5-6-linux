@@ -1,0 +1,324 @@
+#!/usr/bin/env python3
+"""Boot the installed DP5LP through stock Library, then exercise Linux's tty."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import socket
+import subprocess
+import tempfile
+import time
+from PIL import Image
+from exqlem_package import install
+
+ROOT = Path(__file__).resolve().parents[1]
+FONT = ROOT / "linux/overlay/arch/sh/boards/mach-dp5/font8x8.h"
+LIBRARY = "f9c5f0be2d3c42d1504a5d403819f4a9d24c222ec00d7471d2b639dc0d682b81"
+FAVORITES = "0ca621e942a3f197fd63a647a81eb260f40276a52a4c10c50ce8ffca344d5314"
+LOADING = {
+    "74cf6379aa6e975ed6bc879e3168d141ea8b86861b85ef508e90caef13fc28e2",
+    "c577e328bb5a8c83df17f3bccb0fd66a79b6650a899524c26e5e6702ad3d1c47",
+}
+WIDTH, HEIGHT = 528, 320
+VRAM = 0x0C200000
+MARKER = "EXQLEM USERSPACE OK"
+
+
+def digest(im, bounds):
+    return hashlib.sha256(im.crop(bounds).tobytes()).hexdigest()
+
+
+def screen_state(im):
+    if im.size != (WIDTH, HEIGHT):
+        return "unknown"
+    if digest(im, (130, 145, 400, 175)) in LOADING:
+        return "loading"
+    title = digest(im, (0, 0, 180, 18))
+    if title == FAVORITES:
+        return "favorites"
+    if title != LIBRARY:
+        return "unknown"
+    def border(y):
+        return sum(max(im.getpixel((x, y))) < 50 for x in range(80, 448)) > 300
+    if (any(border(y) for y in range(72, 81)) and
+            any(border(y) for y in range(239, 248))):
+        return "guidance"
+    for x in range(WIDTH):
+        if sum(g > r + 45 and g > b + 10 for r, g, b in
+               (im.getpixel((x, y)) for y in range(19, 54))) > 5:
+            return f"tab-{min(7, round(x / 58))}"
+    return "unknown"
+
+
+def font_map(path=FONT):
+    glyphs = {}
+    for char, body in re.findall(r"/\*\s*0x([0-9a-fA-F]{2})\s*\*/\s*\{([^}]+)\}",
+                                 path.read_text()):
+        bits = tuple(int(v, 16) for v in re.findall(r"0x[0-9a-fA-F]{2}", body))
+        assert len(bits) == 8
+        glyphs[chr(int(char, 16))] = bits
+    assert len(glyphs) == 95, "unexpected kernel font format"
+    return glyphs
+
+
+def decode_vram(raw, glyphs):
+    """Decode only exact 8x8 console glyphs from actual RGB565 guest RAM."""
+    if len(raw) != WIDTH * HEIGHT * 2:
+        raise ValueError("truncated VRAM dump")
+    reverse = {bits: char for char, bits in glyphs.items()}
+    lines = []
+    for y in range(0, HEIGHT, 8):
+        line = []
+        for x in range(0, WIDTH, 8):
+            bits = []
+            valid = True
+            for dy in range(8):
+                row = 0
+                offset = ((y + dy) * WIDTH + x) * 2
+                for dx in range(8):
+                    pixel = raw[offset + dx*2:offset + dx*2+2]
+                    if pixel not in (b"\0\0", b"\xff\xff"):
+                        valid = False
+                    row = (row << 1) | (pixel == b"\xff\xff")
+                bits.append(row)
+            line.append(reverse.get(tuple(bits), "?") if valid else "?")
+        lines.append("".join(line).rstrip())
+    return "\n".join(lines)
+
+
+class QMP:
+    def __init__(self, path, proc):
+        deadline = time.monotonic() + 30
+        while True:
+            if proc.poll() is not None:
+                raise RuntimeError(f"QEMU exited {proc.returncode}")
+            self.sock = socket.socket(socket.AF_UNIX)
+            try:
+                self.sock.connect(str(path))
+                break
+            except OSError:
+                self.sock.close()
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(.2)
+        self.sock.settimeout(30)
+        self.stream = self.sock.makefile("rw")
+        self.stream.readline()
+        self.command("qmp_capabilities")
+
+    def command(self, name, **args):
+        self.stream.write(json.dumps({"execute": name, "arguments": args}) + "\n")
+        self.stream.flush()
+        while True:
+            line = self.stream.readline()
+            if not line:
+                raise EOFError("QMP closed")
+            response = json.loads(line)
+            if "error" in response:
+                raise RuntimeError(response)
+            if "return" in response:
+                return response["return"]
+
+    def hmp(self, command):
+        return self.command("human-monitor-command", **{"command-line": command})
+
+    def key(self, key, down):
+        self.command("input-send-event", events=[{"type": "key", "data": {
+            "down": down, "key": {"type": "qcode", "data": key}}}])
+
+    def press(self, key, gap=2):
+        self.key(key, True)
+        time.sleep(.25)
+        self.key(key, False)
+        time.sleep(gap)
+
+    def shot(self, out, name):
+        ppm = out / (name + ".ppm")
+        self.command("screendump", filename=str(ppm))
+        with Image.open(ppm) as source:
+            im = source.convert("RGB")
+        im.save(out / (name + ".png"))
+        ppm.unlink()
+        return im
+
+    def console(self, out, glyphs):
+        raw = out / "vram.bin"
+        raw.unlink(missing_ok=True)
+        self.hmp(f'pmemsave 0x{VRAM:x} 0x{WIDTH*HEIGHT*2:x} "{raw}"')
+        text = decode_vram(raw.read_bytes(), glyphs)
+        (out / "console.txt").write_text(text)
+        return text
+
+    def close(self):
+        self.stream.close()
+        self.sock.close()
+
+
+def enter_library(qmp, out):
+    """Same first-boot wizard as ExQlem's native stock USB test."""
+    time.sleep(50)
+    qmp.shot(out, "boot")
+    for i, gap in enumerate((4, 5)):
+        qmp.press("ret", gap)
+        qmp.shot(out, f"setup-{i}")
+    deadline = time.monotonic() + 240
+    for i in range(120):
+        im = qmp.shot(out, f"startup-{i}")
+        state = screen_state(im)
+        if state not in ("loading", "unknown"):
+            break
+        if state == "unknown" and sum(
+                count for count, color in im.getcolors(im.width * im.height)
+                if max(color) - min(color) > 15) > 300:
+            break
+        if time.monotonic() >= deadline:
+            raise RuntimeError("firmware startup timeout")
+        time.sleep(2)
+    else:
+        raise RuntimeError("firmware startup timeout")
+
+    deadline = time.monotonic() + 240
+    last_key = 0
+    state_before = None
+    i = 0
+    while time.monotonic() < deadline:
+        im = qmp.shot(out, f"library-{i}")
+        i += 1
+        state = screen_state(im)
+        if state != state_before:
+            print("Library state:", state, flush=True)
+            state_before = state
+            last_key = 0
+        if state == "tab-0":
+            time.sleep(2)
+            if screen_state(qmp.shot(out, "library-ready")) == "tab-0":
+                return
+        elif state != "loading" and time.monotonic() - last_key >= 6:
+            key = ("ret" if state == "guidance" else
+                   "left" if state.startswith("tab-") else "f8")
+            print("Library key:", key, flush=True)
+            last_key = time.monotonic()
+            qmp.press(key)
+        time.sleep(2)
+    raise RuntimeError("internal Library not reached")
+
+
+def wait_console(qmp, out, glyphs, predicate, name, timeout):
+    deadline = time.monotonic() + timeout
+    i = 0
+    last = None
+    while time.monotonic() < deadline:
+        text = qmp.console(out, glyphs)
+        if text != last:
+            print(f"{name} console:\n{text}", flush=True)
+            last = text
+        if predicate(text):
+            qmp.shot(out, name)
+            (out / (name + ".txt")).write_text(text)
+            return text
+        if i % 5 == 0:
+            qmp.shot(out, f"{name}-poll-{i}")
+        i += 1
+        time.sleep(3)
+    raise RuntimeError(f"{name} not reached within {timeout}s")
+
+
+def boot(args):
+    qemu = args.qemu.resolve()
+    plugin = args.plugin.resolve()
+    root = args.fixture.resolve()
+    out = args.out.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    glyphs = font_map()
+    with tempfile.TemporaryDirectory(prefix="dp5-exqlem-") as tmp:
+        work = Path(tmp)
+        overlay = work / "overlay"
+        report = install(root / "store/DRV0", overlay / "DRV0", args.package.resolve())
+        (out / "install.json").write_text(json.dumps(report, indent=2))
+        nand = work / "nand.img"
+        # ExQlem's stock E2E uses a fresh erased NAND image (not sparse zeros).
+        with nand.open("wb") as stream:
+            block = b"\xff" * (4 << 20)
+            remaining = 4247552 * 528
+            while remaining:
+                n = min(len(block), remaining)
+                stream.write(block[:n])
+                remaining -= n
+        machine = (f"exword,rom=rom/ROM32A.BIN,fsmirror=store,"
+                   f"fsmirror-overlay={overlay},nand={nand},nand-class=6,"
+                   "nand-spb=1024,nand-id=0x98d7000200,"
+                   "fsi-audiodev=fsi,fsi-sample-rate=16000")
+        env = dict(os.environ, EXW_FSM_TRACE="1", SPU_FSI_NATIVE="1", SPU_FSI_CHANNELS="2",
+                   SPU_FSI_RATE="16000", SPU_FSI_CLOCK_HZ="117964800",
+                   SPU_FSI_IRQ_VECTOR="1", SPU_MAILBOX_IRQ="1", SPU_START_MODE="vector")
+        cmd = [str(qemu), "-machine", machine, "-display", "none", "-serial", "null",
+               "-qmp", f"unix:{work / 'qmp.sock'},server=on,wait=off",
+               "-icount", "shift=4,align=off,sleep=on", "-audiodev", "none,id=fsi",
+               "-plugin", str(plugin), "-d", "unimp,guest_errors", "-D", str(out / "qemu.log")]
+        (out / "command.json").write_text(json.dumps(cmd, indent=2))
+        with (out / "qemu.stderr").open("w") as log:
+            proc = subprocess.Popen(cmd, cwd=root, env=env, stderr=log)
+            qmp = None
+            try:
+                qmp = QMP(work / "qmp.sock", proc)
+                enter_library(qmp, out)
+                # The new record is appended; use the same row selection
+                # strategy as the previously green EXPLR integration test.
+                for _ in range(len(report["ids"]) + 1):
+                    qmp.press("up", .35)
+                for _ in range(report["ids"].index("DP5LP")):
+                    qmp.press("down", .5)
+                qmp.shot(out, "dp5lp-selected")
+                qmp.press("ret", .5)
+                # Not enough to see the D01 loader or a PC in the kernel.
+                # Require the marker emitted by a real BusyBox shell in /init.
+                wait_console(qmp, out, glyphs,
+                             lambda text: MARKER in text and any(
+                                 line.rstrip().endswith("#") for line in text.splitlines()),
+                             "linux-userspace", 360)
+                # Exercise the actual KEYSC -> tty -> BusyBox -> LCD path.
+                # AUDIO/F12 maps to space in this DP5 keyboard driver.
+                for key in ["e", "c", "h", "o", "f12", "e", "x", "q", "l", "e", "m", "ret"]:
+                    qmp.press(key, .30)
+                wait_console(qmp, out, glyphs,
+                             lambda text: "exqlem" in [s.strip() for s in text.splitlines()],
+                             "linux-shell", 60)
+                (out / "verified.json").write_text(json.dumps({
+                    "boot": "stock ROM Library -> DP5LP -> Linux -> BusyBox",
+                    "kernel_sha256": report["kernel_sha256"],
+                    "interactive_command": "echo exqlem",
+                    "interactive_output": "exqlem"}, indent=2))
+                print("EXQLEM DP5 LINUX BOOT AND INTERACTIVE SHELL PASS", flush=True)
+            finally:
+                if qmp is not None:
+                    try:
+                        qmp.shot(out, "final")
+                        (out / "registers.txt").write_text(qmp.hmp("info registers"))
+                        (out / "tlb.txt").write_text(qmp.hmp("info tlb"))
+                    except (OSError, EOFError, RuntimeError) as exc:
+                        print("final diagnostics:", exc, flush=True)
+                    try:
+                        qmp.command("quit")
+                    except (OSError, EOFError, RuntimeError):
+                        pass
+                    qmp.close()
+                if proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        proc.wait(10)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("qemu", "plugin", "fixture", "package", "out"):
+        parser.add_argument("--" + name, type=Path, required=True)
+    boot(parser.parse_args())
+
+
+if __name__ == "__main__":
+    main()

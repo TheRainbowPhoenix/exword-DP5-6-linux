@@ -306,9 +306,23 @@ def verify_handoff(qmp, out, package):
     raise RuntimeError("loader handoff diagnostic did not execute")
 
 
+def docker_command(image, name, root, work, out, env, command):
+    """Run QEMU in the pulled image while preserving host paths and USB/IP."""
+    cmd = ["docker", "run", "--rm", "--pull", "never", "--name", name,
+           "--network", "host", "--user", f"{os.getuid()}:{os.getgid()}",
+           "--workdir", str(root)]
+    for path in dict.fromkeys((root, work, out)):
+        cmd += ["--mount", f"type=bind,source={path},target={path}"]
+    for key in sorted(env):
+        if key.startswith(("EXW_", "SPU_")):
+            cmd += ["--env", key]
+    return cmd + [image] + command
+
+
+
 def boot(args):
-    qemu = args.qemu.resolve()
-    plugin = args.plugin.resolve()
+    qemu = Path("/usr/bin/qemu-system-sh4eb") if args.image else args.qemu.resolve()
+    plugin = Path("/usr/bin/spu_plugin.so") if args.image else args.plugin.resolve()
     root = args.fixture.resolve()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -344,6 +358,9 @@ def boot(args):
             usb_port = free_port()
             cmd[2] += ",usbbridge=usb0"
             cmd += ["-chardev", f"socket,id=usb0,host=127.0.0.1,port={usb_port},server=on,wait=off,nodelay=on"]
+        container = "dp5-exqlem-" + work.name if args.image else None
+        if container:
+            cmd = docker_command(args.image, container, root, work, out, env, cmd)
         (out / "command.json").write_text(json.dumps(cmd, indent=2))
         with (out / "qemu.stderr").open("w") as log:
             proc = subprocess.Popen(cmd, cwd=root, env=env, stderr=log)
@@ -442,6 +459,10 @@ def boot(args):
                     except (OSError, EOFError, RuntimeError):
                         pass
                     qmp.close()
+                if container:
+                    subprocess.run(["docker", "rm", "-f", container],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                   check=False, timeout=30)
                 if proc.poll() is None:
                     proc.terminate()
                     try:
@@ -453,8 +474,11 @@ def boot(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("qemu", "plugin", "fixture", "package", "out"):
-        parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--image", help="already pulled ExQlem Docker image or ID")
+    for name in ("qemu","plugin"):
+        parser.add_argument("--"+name,type=Path)
+    for name in ("fixture","package","out"):
+        parser.add_argument("--"+name,type=Path,required=True)
     parser.add_argument("--handoff-only", action="store_true",
                         help="run the distinct diagnostic payload, never count as Linux")
     parser.add_argument("--ccomp", action="store_true")
@@ -463,6 +487,10 @@ def main():
     parser.add_argument("--usbip", type=Path)
     parser.add_argument("--usb-tools", type=Path)
     args = parser.parse_args()
+    if args.image and (args.qemu or args.plugin):
+        parser.error("--image cannot be combined with --qemu or --plugin")
+    if not args.image and not (args.qemu and args.plugin):
+        parser.error("provide --image or both --qemu and --plugin")
     if bool(args.usbip) != bool(args.usb_tools) or (args.usbip and args.handoff_only):
         parser.error("--usbip and --usb-tools are required together for Linux USB networking")
     boot(args)

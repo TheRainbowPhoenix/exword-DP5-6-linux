@@ -59,8 +59,8 @@ if [ "$cross" = --host-only ]; then
     client_libs=(-lX11)
     link=()
 else
-    cross=$(realpath "$cross"gcc)
-    cc=$cross
+    # Preserve the GCC wrapper basename; do not resolve its final symlink.
+    cc="$(cd "$(dirname "$cross")" && pwd)/$(basename "$cross")gcc"
     trip=$("$cc" -dumpmachine)
     prefix="$out/xlib"
     mkdir -p "$prefix"
@@ -116,14 +116,18 @@ lib=$(find "$out/tinyx-build" -name libtinyx.a -print -quit)
 test -s "$lib"
 "$cc" -std=gnu11 -Os -ffunction-sections -fdata-sections -I"$tiny/include" -I"$board" -I"$azur" -I"$src" \
     "$src/server.c" "$azur/azrp.c" "$lib" -o "$out/ccomp-x11" "${link[@]}" -lm
+# One statically linked Xlib shared by all three processes via the same ELF.
 for client in cterm xprobe; do
-    "$cc" -std=gnu11 -Os -ffunction-sections -fdata-sections "${client_cflags[@]}" "$src/$client.c" \
-        -o "$out/$client" "${link[@]}" "${client_libs[@]}"
+    "$cc" -std=gnu11 -Os -ffunction-sections -fdata-sections "${client_cflags[@]}" \
+        -Dmain="${client}_main" -c "$src/$client.c" -o "$out/$client.o"
 done
-"$cc" -std=gnu11 -Os -ffunction-sections -fdata-sections "${client_cflags[@]}" "$out/catwm-src/catwm.c" \
-    -o "$out/catwm" "${link[@]}" "${client_libs[@]}"
+"$cc" -std=gnu11 -Os -ffunction-sections -fdata-sections "${client_cflags[@]}" \
+    -Dmain=catwm_main -c "$out/catwm-src/catwm.c" -o "$out/catwm.o"
+"$cc" -std=gnu11 -Os "$src/ccapps.c" "$out"/{catwm,cterm,xprobe}.o \
+    -o "$out/ccapps" "${link[@]}" "${client_libs[@]}"
+for n in catwm cterm xprobe; do ln -sf ccapps "$out/$n"; done
 if [ "$1" != --host-only ]; then
-    for n in ccomp-x11 catwm cterm xprobe; do
+    for n in ccomp-x11 ccapps; do
         "$STRIP" -s "$out/$n"
         "${cc%gcc}readelf" -h -l "$out/$n" > "$out/$n.elf.txt"
         grep -q 'big endian' "$out/$n.elf.txt"
@@ -144,4 +148,4 @@ if [ "$1" != --host-only ]; then
         find "$dep" -maxdepth 1 -name 'COPYING*' -exec cp {} "$out/licenses/$(basename "$dep")/" \;
     done
 fi
-wc -c "$out"/{ccomp-x11,catwm,cterm,xprobe}
+wc -c "$out"/{ccomp-x11,ccapps}

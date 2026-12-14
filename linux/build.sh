@@ -135,9 +135,10 @@ do_kernel() {
                 cat >> "$INITRAMFS_SRC" <<EOF
 dir /tmp 01777 0 0
 file /bin/ccomp-x11 $X11_OUT/ccomp-x11 0755 0 0
-file /bin/catwm $X11_OUT/catwm 0755 0 0
-file /bin/cterm $X11_OUT/cterm 0755 0 0
-file /bin/xprobe $X11_OUT/xprobe 0755 0 0
+file /bin/ccapps $X11_OUT/ccapps 0755 0 0
+slink /bin/catwm ccapps 0777 0 0
+slink /bin/cterm ccapps 0777 0 0
+slink /bin/xprobe ccapps 0777 0 0
 file /bin/startx $HERE/rootfs-dp5/startx 0755 0 0
 slink /bin/ccomp startx 0777 0 0
 EOF

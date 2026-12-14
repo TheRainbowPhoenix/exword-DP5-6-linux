@@ -16,8 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  QEMU_URL: https://github.com/TheRainbowPhoenix/ExQlem/releases/download/testing/ExQlem-linux-x86_64.zip
-  QEMU_SHA256: ${{ vars.EXQLEM_SHA256 || '176faafc94fd202b806b35de231d0fdf4de064dd45c6fb2641413a0e1dd9b407' }}
+  EXQLEM_IMAGE: ${{ vars.EXQLEM_IMAGE || 'ghcr.io/therainbowphoenix/exqlem:latest' }}
   FIXTURE_URL: https://github.com/TheRainbowPhoenix/EXeXS_test/releases/download/Test/exword-yamero-win.zip
   FIXTURE_SHA256: 0fc3290f29e9c6506d01ca6cc3f6eb813aedb8fee2762b2d4c179c92b7411fd1
 
@@ -64,6 +63,7 @@ jobs:
             build/x11-host/*.json
             build/x11-host/*.log
             build/x11-host/ccomp-x11
+            build/x11-host/ccapps
             build/x11-host/catwm
             build/x11-host/cterm
             build/x11-host/xprobe
@@ -242,9 +242,7 @@ jobs:
             build/linux/busybox-dp5/busybox.strip
             build/linux/busybox-dp5/busybox.config
             build/linux/x11-dp5/ccomp-x11
-            build/linux/x11-dp5/catwm
-            build/linux/x11-dp5/cterm
-            build/linux/x11-dp5/xprobe
+            build/linux/x11-dp5/ccapps
             build/linux/x11-dp5/*.elf.txt
             build/linux/x11-dp5/licenses/
             build/exqlem-loader/dp5ld.elf
@@ -252,21 +250,16 @@ jobs:
             build/exqlem-loader/compressed.nm
           include-hidden-files: true
           if-no-files-found: error
-      - name: Fetch released ExQlem and pinned stock ROM fixture
+      - name: Pull ExQlem container and pinned stock ROM fixture
         uses: ./.github/actions/fetch-exqlem
       - name: Boot stock Library and native TinyX CATWM desktop
         run: |
           set -euo pipefail
-          qemu=artifacts/exqlem/bin/qemu-system-sh4eb
-          plugin=artifacts/exqlem/bin/spu_plugin.so
-          test -x "$qemu"
-          test -s "$plugin"
           rom=$(find artifacts/fixture -type f -name ROM32A.BIN -print -quit)
           : "${rom:?ROM32A.BIN missing from stock fixture}"
           test -s "$(dirname "$(dirname "$rom")")/store/DRV0/admini.inf"
-          "$qemu" --version
           python3 -u tools/exqlem_boot.py \
-            --qemu "$qemu" --plugin "$plugin" \
+            --image "$EXQLEM_RUNTIME_IMAGE" \
             --fixture "$(dirname "$(dirname "$rom")")" \
             --package build/package/DP5LP --out build/exqlem-evidence \
             --x11
@@ -277,6 +270,7 @@ jobs:
           name: DP5-ExQlem-boot-evidence
           path: |
             build/exqlem-evidence/
+            artifacts/exqlem-image-digests.json
             build/exqlem-loader/
             build/linux/busybox-dp5/build.log
             build/linux/busybox-dp5/config.log
@@ -316,15 +310,11 @@ jobs:
       - name: Launch installed add-in and verify MMU-off handoff
         run: |
           set -euo pipefail
-          qemu=artifacts/exqlem/bin/qemu-system-sh4eb
-          plugin=artifacts/exqlem/bin/spu_plugin.so
-          test -x "$qemu"
-          test -s "$plugin"
           rom=$(find artifacts/fixture -type f -name ROM32A.BIN -print -quit)
           : "${rom:?ROM32A.BIN missing from stock fixture}"
           test -s "$(dirname "$(dirname "$rom")")/store/DRV0/admini.inf"
           python3 -u tools/exqlem_boot.py --handoff-only \
-            --qemu "$qemu" --plugin "$plugin" --fixture "$(dirname "$(dirname "$rom")")" \
+            --image "$EXQLEM_RUNTIME_IMAGE" --fixture "$(dirname "$(dirname "$rom")")" \
             --package build/handoff/DP5LP --out build/handoff-evidence
       - name: Upload distinct handoff diagnostics
         if: always()
@@ -333,5 +323,6 @@ jobs:
           name: DP5-loader-handoff-evidence
           path: |
             build/handoff-evidence/
+            artifacts/exqlem-image-digests.json
             build/exqlem-loader/
           if-no-files-found: warn

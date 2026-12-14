@@ -37,18 +37,19 @@ if [ "${DP5_X11:-0}" = 1 ]; then
     [ "${DP5_X11_STORAGE:-1}" = 1 ] || { echo 'X11 requires file-backed applications' >&2; exit 2; }
     DP5_X11_STORAGE=1
     DP5_X11_RAM=${DP5_X11_RAM:-8}
-    # Networking is the default for the experimental 4 MiB target.
-    if [ "$DP5_X11_RAM" = 4 ]; then DP5_USB_NET=${DP5_USB_NET:-1}; fi
+    # Networking is the default for the experimental 4/5 MiB targets.
+    case "$DP5_X11_RAM" in 4|5) DP5_USB_NET=${DP5_USB_NET:-1} ;; esac
     # Network overhead also warrants the lean kernel for the 6 MiB net profile.
     DP5_LEAN_KERNEL=0
-    if [ "$DP5_X11_RAM" = 4 ] || { [ "$DP5_X11_RAM" = 6 ] && [ "${DP5_USB_NET:-0}" = 1 ]; }; then
+    if [ "$DP5_X11_RAM" = 4 ] || [ "$DP5_X11_RAM" = 5 ] || { [ "$DP5_X11_RAM" = 6 ] && [ "${DP5_USB_NET:-0}" = 1 ]; }; then
         DP5_LEAN_KERNEL=1
     fi
     case "$DP5_X11_RAM" in
         4) x11_ram=0x00400000 ;;
+        5) x11_ram=0x00500000 ;;
         6) x11_ram=0x00600000 ;;
         8) x11_ram=0x00800000 ;;
-        *) echo 'DP5_X11_RAM must be 4, 6 or 8 (physical maximum)' >&2; exit 2 ;;
+        *) echo 'DP5_X11_RAM must be 4, 5, 6 or 8 (physical maximum)' >&2; exit 2 ;;
     esac
 fi
 # External X11 is opt-in; its default memory budget is eight MiB.
@@ -57,16 +58,20 @@ if [ "${DP5_X11_STORAGE:-0}" = 1 ]; then
     [ -z "${DP5_INITRAMFS:-}" ] || { echo "Storage profile requires generated initramfs" >&2; exit 2; }
 fi
 
-# Independent opt-in 4 MiB experiments.
+# Independent opt-in low-memory experiments.
 DP5_KERNEL_GC=${DP5_KERNEL_GC:-0}
 DP5_SWAP=${DP5_SWAP:-0}
 for option in "$DP5_KERNEL_GC" "$DP5_SWAP"; do
     case "$option" in 0|1) ;; *) echo "Invalid experimental build flag" >&2; exit 2 ;; esac
 done
 if [ "$DP5_KERNEL_GC" = 1 ] || [ "$DP5_SWAP" = 1 ]; then
-    [ "$BOARD" = dp5 ] && [ "${DP5_X11_STORAGE:-0}" = 1 ] && [ "${DP5_X11_RAM:-0}" = 4 ] || {
-        echo "GC and swap experiments require the 4 MiB DP5 storage profile" >&2; exit 2;
+    [ "$BOARD" = dp5 ] && [ "${DP5_X11_STORAGE:-0}" = 1 ] || {
+        echo "GC and swap experiments require DP5 storage X11" >&2; exit 2;
     }
+    case "${DP5_X11_RAM:-0}" in 4|5) ;; *) echo "GC/swap require 4 or 5 MiB" >&2; exit 2 ;; esac
+fi
+if [ "$DP5_SWAP" = 1 ] && [ "$DP5_X11_RAM" != 4 ]; then
+    echo "SD swap experiment remains restricted to 4 MiB" >&2; exit 2
 fi
 
 fetch() {
@@ -168,9 +173,9 @@ do_kernel() {
                 # C/Java and networking image on prototype/dp5-ccomp.
                 X11_OUT="${DP5_X11_PREBUILT:-$LX/x11-dp5}"
                 if [ -z "${DP5_X11_PREBUILT:-}" ]; then
-                    # The 4 MiB target trades root colour precision for 165 KiB.
+                    # Both 4 and 5 MiB trade root colour precision for 165 KiB.
                     rgb332=0
-                    [ "$DP5_X11_RAM" != 4 ] || rgb332=1
+                    case "$DP5_X11_RAM" in 4|5) rgb332=1 ;; esac
                     CCOMP_X11_RGB332="$rgb332" bash "$TOP/tools/build-ccomp-x11.sh" "$CROSS_COMPILE" "$X11_OUT"
                 fi
                 for app in ccomp-x11 ccapps; do
@@ -323,7 +328,7 @@ EOF
     # Lowram must unpack the tiny uncompressed root before device initcalls.
     if [ "$BOARD" = dp5 ] && [ "${DP5_X11:-0}" = 1 ] && [ "$DP5_LEAN_KERNEL" = 1 ]; then
         DP5_CMDLINE="${DP5_CMDLINE:-console=ttyDP0 rdinit=/init dp5.x11=1 dp5.sd=1 dp5.apps=/dev/dp5sd1} initramfs_async=0 dp5.lowram=1"
-        if [ "$DP5_X11_RAM" = 4 ]; then DP5_CMDLINE="$DP5_CMDLINE dp5.inlineprobe=1"; fi
+        case "$DP5_X11_RAM" in 4|5) DP5_CMDLINE="$DP5_CMDLINE dp5.inlineprobe=1" ;; esac
     fi
     # DP5: ローダはコマンドラインを渡さない。DP5_CMDLINE="dp5keys.init=1" のように渡すと、カーネルに内蔵する(CMDLINE_EXTEND)。DP10 には影響しない
     if [ "$BOARD" = dp5 ] && [ -n "${DP5_CMDLINE:-}" ]; then

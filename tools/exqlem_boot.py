@@ -619,7 +619,7 @@ def main():
     parser.add_argument("--ccomp", action="store_true")
     parser.add_argument("--x11", action="store_true",
                         help="test independent TinyX/CATWM graphical profile")
-    parser.add_argument("--ram-mib", type=int, choices=(4,6,8), default=8, help="match configured Linux RAM and VRAM address")
+    parser.add_argument("--ram-mib", type=int, choices=(4,5,6,8), default=8, help="match configured Linux RAM and VRAM address")
     parser.add_argument("--sd-image", type=Path, help="disposable native SDHI backing image; requires --x11")
     parser.add_argument("--sd-write-test", action="store_true", help="enable persistence test on a copied SD image")
     parser.add_argument("--sd-swap", action="store_true", help="expect 16 MiB swap on SD partition 3")

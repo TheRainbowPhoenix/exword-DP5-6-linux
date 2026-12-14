@@ -42,12 +42,12 @@ def wait_idle(qmp, out, settle=3.0, timeout=30):
 def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8,network_probe=None,sd_swap=False):
     # Replacing the interactive ash frees its stack, page tables and heap.
     # PID 1 already respawns the console shell when startx exits.
-    command = "exec startx" if ram_mib == 4 or network_probe is not None else "startx"
+    command = "exec startx" if ram_mib <= 5 or network_probe is not None else "startx"
     for k in command:qmp.press("f12" if k == " " else k,.22)
     qmp.press("ret",.3)
     # XQueryTree and XGetInputFocus from a real client prove two tiles.
     # Pixel colors alone are not a reliable readiness predicate.
-    deadline=time.monotonic()+(180 if ram_mib == 4 else 120)
+    deadline=time.monotonic()+(180 if ram_mib <= 5 else 120)
     last=None
     supervisor_ready=False
     while time.monotonic()<deadline:
@@ -125,7 +125,7 @@ def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8,network_probe=None,sd_swap=
         print("DP5 NATIVE SD SWAP ACTIVE",json.dumps(swap_device),flush=True)
     else:
         assert totals.get("SwapTotal")==0, totals
-    expected_root = "RGB332" if ram_mib == 4 else "RGB565"
+    expected_root = "RGB332" if ram_mib <= 5 else "RGB565"
     assert f"X11 {expected_root} ROOT PASS" in startmem+"\n"+text
     assert "X11 LATIN1 FONT PASS" in startmem+"\n"+text
     (out/"x11-verified.json").write_text(json.dumps({

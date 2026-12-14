@@ -363,3 +363,22 @@ or dedicated card and back up data before any physical experiment.
 
 Full SH build, boot, memory savings and swap I/O are CI validation gates,
 not yet established results. Slab allocation tuning remains separate.
+
+## CI 49376000152: 5 MiB intermediate profiles
+
+Linker GC succeeded: resident image size fell from 1816696 to 1463896
+bytes offline (344.5 KiB) and from 2166536 to 1817800 bytes with IPv4
+(340.6 KiB). Guest MemTotal increased from 1992 to 2336 KiB offline
+and 1652 to 1992 KiB with networking. Both GC guests still reported a
+real OOM kill during X11 startup. The independent SD swap experiment
+compiled (2191304 resident bytes, +24.2 KiB vs no-GC network baseline);
+its runtime result was pending when this change was prepared.
+
+Add 5MiB-offline-gc and 5MiB-net-gc with CONFIG_MEMORY_SIZE=0x00500000,
+lean configuration, RGB332, inline geometry probe and zero swap. Keep all
+4/6/8 MiB controls unchanged. The reserved console/graphics address
+is computed from the configured RAM end (0x0c4a0000 for 5 MiB); the
+existing loader staging/expanded-image overlap guards still apply.
+The existing 4 MiB-only allocator reserve and emulator ITLB workaround
+are not extended to 5 MiB. Full boot and real desktop/USB/editing evidence
+are required; an additional MiB is not a guarantee of success.

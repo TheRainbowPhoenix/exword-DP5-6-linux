@@ -153,6 +153,8 @@ jobs:
           - {ram: 4, net: 0, gc: 1, profile: 4MiB-offline-gc}
           - {ram: 4, net: 1, gc: 1, profile: 4MiB-net-gc}
           - {ram: 4, net: 1, swap: 1, profile: 4MiB-net-swap}
+          - {ram: 5, net: 0, gc: 1, profile: 5MiB-offline-gc}
+          - {ram: 5, net: 1, gc: 1, profile: 5MiB-net-gc}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:

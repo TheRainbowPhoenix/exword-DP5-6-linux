@@ -154,7 +154,14 @@ static void dp5_keys_poll(struct timer_list *t)
 			edge_seen = true;
 #if defined(CONFIG_SH_DP5_CCOMP)
 			/* AUDIO toggles the symbol keyboard only while ccomp owns LCD. */
-			if (k * 16 + b == KC(68) && dp5_lcd_owned()) {
+			if (dp5_lcd_owned() && k * 16 + b >= KC(21) &&
+			    k * 16 + b <= KC(51)) {
+				/* Physical F1..F4: SS3 P..S, only in graphics mode. */
+				out[0] = 0x1b;
+				out[1] = 'O';
+				out[2] = 'P' + k * 16 + b - KC(21);
+				n = 3;
+			} else if (k * 16 + b == KC(68) && dp5_lcd_owned()) {
 				out[0] = 0x1d;
 				n = 1;
 			} else

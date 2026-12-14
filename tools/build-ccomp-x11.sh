@@ -39,6 +39,12 @@ s=c.read_text().replace("MASTER_SIZE     0.6","MASTER_SIZE     0.58")
 s=s.replace("BORDER_SIZE     5","BORDER_SIZE     2").replace("GAP_SIZE        5","GAP_SIZE        2")
 s=s.replace('"urxvt"','"st"')
 s=s.replace('"rgb:bc/57/66"','"#2bb8a3"').replace('"rgb:88/88/88"','"#557180"')
+s=s.replace('static struct key keys[] = {','''static struct key keys[] = {
+    { 0, XK_F1, spawn, {.com = urxvtcmd}},
+    { 0, XK_F2, next_win, {NULL}},
+    { 0, XK_F3, spawn, {.com = dmenucmd}},
+    { 0, XK_F4, kill_client, {NULL}},''')
+s=s.replace('"dmenu_run"','"dp5-launcher"')
 c.write_text(s)
 c=p/"catwm.c"
 s=c.read_text()
@@ -70,6 +76,29 @@ s=s.replace("keys[i].function(keys[i].arg);\n        }\n    }\n}", "keys[i].func
 needle="XSelectInput(dis,root,SubstructureNotifyMask|SubstructureRedirectMask);"
 assert needle in s
 s=s.replace(needle,needle+'\n    XSync(dis,False);\n    puts("CATWM READY"); fflush(stdout);')
+# Touch follows the actual X pointer into the managed window. Do not
+# consume client button events; st/JS still receive real press/release.
+s=s.replace("static void keypress(XEvent *e);","static void keypress(XEvent *e);\nstatic void dp5_enter(XEvent *e);")
+s=s.replace("[KeyPress] = keypress,","[KeyPress] = keypress,\n    [EnterNotify] = dp5_enter,")
+s=s.replace("    add_window(ev->window);","    add_window(ev->window);\n    XSelectInput(dis,ev->window,EnterWindowMask);")
+needle="void maprequest(XEvent *e) {"
+s=s.replace(needle,'''static void dp5_enter(XEvent *e) {
+    for(client *c=head;c;c=c->next)
+        if(c->win==e->xcrossing.window && c!=current) {
+            current=c;
+            update_current();
+            break;
+        }
+}
+'''+needle)
+# Send one polite WM_DELETE_WINDOW; no forced destroy, preserve ESC in vi.
+a=s.index("void kill_client() {")
+b=s.index("\n}",a)+2
+s=s[:a]+'''void kill_client() {
+    if(current) send_kill_signal(current->win);
+}'''+s[b:]
+s=s.replace('XInternAtom(dis, "WM_PROTOCOLS", True)','XInternAtom(dis, "WM_PROTOCOLS", False)')
+s=s.replace('XInternAtom(dis, "WM_DELETE_WINDOW", True)','XInternAtom(dis, "WM_DELETE_WINDOW", False)')
 # Lowram geometry proof on the existing WM connection, not an extra
 # address space/XCB connection. Host and larger guests retain xprobe.
 needle="void maprequest(XEvent *e) {"

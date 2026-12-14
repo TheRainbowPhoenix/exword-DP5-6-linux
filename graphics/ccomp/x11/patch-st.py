@@ -44,6 +44,22 @@ xloadcols(void) {
 replace("else\n\t\ttputs(buf, ret);", "else if(ret == 0)\n\t\texit(0);\n\telse\n\t\ttputs(buf, ret);")
 replace("if(select(MAX(xfd, cmdfd)+1, &rfd, NULL, NULL, NULL) < 0) {",
         "struct timeval tv = {0,0};\n\t\tif(select(MAX(xfd, cmdfd)+1, &rfd, NULL, NULL, XPending(xw.dis) ? &tv : NULL) < 0) {")
+# Register ICCCM close before mapping; handle it as a hangup, not SIGKILL.
+replace("static void (*handler[LASTEvent])(XEvent *) = {",
+        "static void dp5_close(XEvent *e);\\nstatic void (*handler[LASTEvent])(XEvent *) = {\\n    [ClientMessage] = dp5_close,")
+replace("static pid_t pid;", """static pid_t pid;
+static Atom dp5_delete, dp5_protocols;
+static void dp5_close(XEvent *e) {
+    if(e->xclient.message_type==dp5_protocols &&
+       (Atom)e->xclient.data.l[0]==dp5_delete && pid>0)
+        kill(pid,SIGHUP);
+}
+""")
+replace("XMapWindow(xw.dis, xw.win);",
+        'dp5_delete=XInternAtom(xw.dis,"WM_DELETE_WINDOW",False);\\n'
+        '    dp5_protocols=XInternAtom(xw.dis,"WM_PROTOCOLS",False);\\n'
+        '    XSetWMProtocols(xw.dis,xw.win,&dp5_delete,1);\\n'
+        '    XMapWindow(xw.dis, xw.win);')
 # The terminal already retains its entire character grid and redraws on
 # Expose/ConfigureNotify. Draw into its window; avoid a second server pixmap
 # for each terminal. Keep the BORDER offsets formerly supplied by XCopyArea.

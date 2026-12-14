@@ -191,6 +191,17 @@ class QMP:
         self.key(key, False)
         time.sleep(gap)
 
+    def touch(self, x, y, gap=.65, hold=.45):
+        if not (0 <= x < WIDTH and 0 <= y < HEIGHT):
+            raise ValueError("touch outside LCD")
+        events=[{"type":"abs","data":{"axis":"x","value":(2*x+1)*32768//(2*WIDTH)}},
+                {"type":"abs","data":{"axis":"y","value":(2*y+1)*32768//(2*HEIGHT)}},
+                {"type":"btn","data":{"button":"left","down":True}}]
+        self.command("input-send-event",events=events)
+        time.sleep(hold)
+        self.command("input-send-event",events=[{"type":"btn","data":{"button":"left","down":False}}])
+        time.sleep(gap)
+
     def shot(self, out, name):
         ppm = out / (name + ".ppm")
         self.command("screendump", filename=str(ppm))

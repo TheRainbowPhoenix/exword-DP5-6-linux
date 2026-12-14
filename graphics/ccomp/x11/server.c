@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/un.h>
 #include <termios.h>
@@ -21,7 +22,7 @@
 
 #define MAX_CLIENTS 5
 #define OSK_Y 216
-#define IO_SIZE 1024
+#define IO_SIZE 512
 #define CHECK(call) do { if ((call)!=TINYX_OK) goto fail; } while (0)
 static tinyx_server *server;
 static tinyx_framebuffer_info fb;
@@ -81,47 +82,41 @@ static void damage(int x,int y,int w,int h)
         }
     }
 }
-/* 8x8 character cells for the opaque overlay. No extra full framebuffer. */
-struct cell {uint16_t bg,fg; unsigned char ch;};
-static struct cell overlay[(CC_H-OSK_Y)/8][CC_W/8];
-static void label(int x,int y,const char *s,uint16_t fg)
-{
-    for(int i=0;s[i]&&x+i<CC_W/8;i++){
-        overlay[y][x+i].ch=s[i];overlay[y][x+i].fg=fg;
-    }
-}
+/* Directly rasterize contiguous keys: no cell cache or help strip.
+ * Three 24px symbol rows and a 32px control row use all 104px. */
 static void key_box(int id,int *x,int *y,int *w,int *h)
 {
-    if(id<30){*x=2+(id%10)*6;*y=2+(id/10)*2;*w=5;*h=1;}
-    else {*x=1+(id-30)*8;*y=9;*w=7;*h=2;}
+    int cols=id<30?10:8,col=id<30?id%10:id-30;
+    *x=col*CC_W/cols; *w=(col+1)*CC_W/cols-*x;
+    *y=id<30?(id/10)*24:72; *h=id<30?24:32;
 }
 static void key_damage(int id)
 {
     int x,y,w,h;key_box(id,&x,&y,&w,&h);
-    damage(x*8,OSK_Y+y*8,w*8,h*8);
+    damage(x,OSK_Y+y,w,h);
 }
-static void overlay_build(void)
+static int key_at(int x,int y)
 {
-    for(int y=0;y<13;y++)for(int x=0;x<66;x++)
-        overlay[y][x]=(struct cell){0x2b8c,0xffff,' '};
-    label(1,0,page?"SYMBOLS 2/2  |  arrows + ENTER":"SYMBOLS 1/2  |  arrows + ENTER",0xffff);
-    for(int id=0;id<38;id++){
-        int x,y,w,h;key_box(id,&x,&y,&w,&h);
-        uint16_t bg=id==selected?0xfda0:0x3a4b,fg=id==selected?0:0xffff;
-        char one[2]={(char)shell_touch_symbol(page,id/10,id%10),0};
-        const char *s=id<30?one:controls[id-30];
-        for(int j=y;j<y+h;j++)for(int i=x;i<x+w;i++)
-            overlay[j][i]=(struct cell){bg,fg,' '};
-        label(x+(w-(int)strlen(s))/2,y,s,fg);
-    }
-    label(1,12,"AUDIO closes keyboard  |  NEXT switches X11 focus",0xffff);
+    int row=(y-OSK_Y)/24;
+    if(x<0||x>=CC_W||y<OSK_Y||y>=CC_H)return -1;
+    if(row>=3)return 30+((x+1)*8-1)/CC_W;
+    return row*10+((x+1)*10-1)/CC_W;
 }
 static uint16_t osk_pixel(int x,int y)
 {
-    int ry=y-OSK_Y;
-    const struct cell *p=&overlay[ry/8][x/8];
-    unsigned ch=p->ch>=32&&p->ch<=126?p->ch:'?';
-    return font8x8_basic[ch][ry%8]&(1u<<(x%8))?p->fg:p->bg;
+    int id=key_at(x,y),kx,ky,w,h;
+    if(id<0)return 0;
+    key_box(id,&kx,&ky,&w,&h);
+    x-=kx; y-=OSK_Y+ky;
+    if(x==0||y==0)return 0x2b8c;
+    uint16_t bg=id==selected?0xfda0:0x3a4b,fg=id==selected?0:0xffff;
+    char one[2]={(char)shell_touch_symbol(page,id/10,id%10),0};
+    const char *s=id<30?one:controls[id-30];
+    int n=id<30?1:(int)strlen(s);
+    x-=(w-n*8)/2; y-=(h-8)/2;
+    if(x>=0&&x<n*8&&y>=0&&y<8 &&
+       (font8x8_basic[(unsigned char)s[x/8]][y]&(1u<<(x%8))))return fg;
+    return bg;
 }
 struct command {uint8_t shader;};
 static void shade(void *u,void *c,void *fragment)
@@ -237,12 +232,45 @@ static void ascii(unsigned char c)
     p=strchr(hi,c);
     if(p&&*p)tap(code[p-hi],1,ctrl,0);
 }
+static void activate_key(int id)
+{
+    if(id<0||id>=38)return;
+    if(id<30)ascii(shell_touch_symbol(page,id/10,id%10));
+    else switch(id){
+        case 30:ascii(' ');break;case 31:ascii('\t');break;
+        case 32:ascii(127);break;case 33:ascii('\r');break;
+        case 34:page^=1;damage(0,OSK_Y,CC_W,CC_H-OSK_Y);break;
+        case 35:tap(15,0,0,1);break;case 36:ascii(27);break;case 37:stopped=1;break;
+    }
+}
+static void touch_input(const struct cc_touch *t)
+{
+    static int held, osk_held;
+    if(t->down){
+        if(!held){
+            osk_held=keyboard&&t->y>=OSK_Y;
+            if(osk_held){
+                int old=selected;
+                selected=key_at(t->x,t->y);
+                if(selected>=0){key_damage(old);key_damage(selected);activate_key(selected);}
+            }
+        }
+        if(!osk_held){
+            tinyx_pointer_motion_absolute(server,t->x,t->y);
+            if(!held)tinyx_pointer_button(server,1,1);
+        }
+    }else if(held&&!osk_held){
+        tinyx_pointer_button(server,1,0);
+    }
+    held=!!t->down;
+}
 static void input(unsigned char c)
 {
     if(c==CC_AUDIO){
-        keyboard^=1;escaped=0;overlay_build();damage(0,OSK_Y,CC_W,CC_H-OSK_Y);return;
+        keyboard^=1;escaped=0;damage(0,OSK_Y,CC_W,CC_H-OSK_Y);return;
     }
-    if(escaped==1){escaped=c=='['?2:0;if(!escaped){ascii(27);ascii(c);}return;}
+    if(escaped==1){escaped=c=='['?2:c=='O'?3:0;if(!escaped){ascii(27);ascii(c);}return;}
+    if(escaped==3){escaped=0;if(c>='P'&&c<='S')tap(59+c-'P',0,0,0);return;}
     if(escaped==2){
         escaped=0;
         if(c<'A'||c>'D')return;
@@ -255,19 +283,10 @@ static void input(unsigned char c)
             row=nr;
         }else{int count=row==3?8:10;col=(col+(c=='C'?1:count-1))%count;}
         selected=row==3?30+col:row*10+col;
-        overlay_build();key_damage(old);key_damage(selected);return;
+        key_damage(old);key_damage(selected);return;
     }
     if(c==27){escaped=1;return;}
-    if(keyboard&&(c=='\r'||c=='\n')){
-        if(selected<30)ascii(shell_touch_symbol(page,selected/10,selected%10));
-        else switch(selected){
-            case 30:ascii(' ');break;case 31:ascii('\t');break;
-            case 32:ascii(127);break;case 33:ascii('\r');break;
-            case 34:page^=1;overlay_build();damage(0,OSK_Y,CC_W,CC_H-OSK_Y);break;
-            case 35:tap(15,0,0,1);break;case 36:ascii(27);break;case 37:stopped=1;break;
-        }
-        return;
-    }
+    if(keyboard&&(c=='\r'||c=='\n')){activate_key(selected);return;}
     ascii(c);
 }
 static void drop(struct peer *p)
@@ -390,7 +409,8 @@ int main(int argc,char **argv)
     fprintf(stderr,"X11 SERVER LISTEN\n");
     damage(0,0,CC_W,CC_H);
     tinyx_step_result step={.immediate_work=1};
-    int stdin_open=1;
+    int stdin_open=1, touch_open=!headless, touch_error=0;
+    uint32_t last_touch=0;
     while(!stopped){
         struct pollfd f[2+MAX_CLIENTS]={{listen_fd,POLLIN,0},{stdin_open?0:-1,POLLIN,0}};
         int timeout=step.immediate_work?0:step.next_timeout_ms==TINYX_NO_TIMEOUT?-1:
@@ -402,6 +422,7 @@ int main(int argc,char **argv)
             if(!p->in_len)f[i+2].events|=POLLIN;else timeout=0;
             if(p->out_len||tinyx_client_receive_pending(p->client))f[i+2].events|=POLLOUT;
         }
+        if(touch_open&&(timeout<0||timeout>30))timeout=30;
         stage="poll";
         if(poll(f,2+MAX_CLIENTS,timeout)<0&&errno!=EINTR)goto fail;
         if(f[0].revents&POLLIN)accept_peer();
@@ -410,6 +431,13 @@ int main(int argc,char **argv)
             if(n<=0)stdin_open=0;else for(int i=0;i<n;i++)input(b[i]);
         }else if(f[1].revents&(POLLHUP|POLLERR))stdin_open=0;
         for(int i=0;i<MAX_CLIENTS;i++)if(peers[i].fd>=0&&pump(&peers[i],f[i+2].revents))drop(&peers[i]);
+        if(touch_open && (uint32_t)(now_ms(NULL)-last_touch)>=30){
+            struct cc_touch t;
+            last_touch=now_ms(NULL);
+            if(!ioctl(lcd,CC_GET_TOUCH,&t)){touch_input(&t);touch_error=0;}
+            else if(errno==ENOTTY)touch_open=0;
+            else if(!touch_error++){fprintf(stderr,"DP5 touch sample failed: %s\n",strerror(errno));}
+        }
         stage="TinyX step";
         CHECK(tinyx_server_step(server,128,&step));
         stage="Azur repaint";

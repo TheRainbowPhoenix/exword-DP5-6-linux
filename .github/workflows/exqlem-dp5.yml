@@ -42,6 +42,8 @@ jobs:
         run: python3 tools/test_exqlem_supervisor.py -v
       - name: Validate native low-memory USB CGI
         run: python3 tools/test_exqlem_usb_probe.py -v
+      - name: Validate USB/IP host import settling
+        run: python3 tools/test_exqlem_usbip_host.py -v
       - uses: actions/checkout@v4
         with:
           repository: TheRainbowPhoenix/tinyx-exword
@@ -327,15 +329,21 @@ jobs:
         if: matrix.net == 1
         run: |
           set -euo pipefail
-          sudo apt-get install -y usbutils linux-tools-common linux-tools-generic iproute2 iputils-ping
+          sudo apt-get install -y usbutils linux-tools-common iproute2 iputils-ping
+          kernel=$(uname -r)
+          echo "USB/IP host kernel: $kernel"
           if ! sudo modprobe vhci_hcd || ! sudo modprobe cdc_ether; then
             sudo apt-get install -y "linux-modules-extra-$(uname -r)"
             sudo modprobe vhci_hcd
             sudo modprobe cdc_ether
           fi
-          USBIP=$(find -L /usr/lib/linux-tools -type f -name usbip | sort | tail -1)
-          if [ -z "$USBIP" ]; then USBIP=$(command -v usbip); fi
+          USBIP="/usr/lib/linux-tools/$kernel/usbip"
+          if [ ! -x "$USBIP" ]; then
+            sudo apt-get install -y "linux-tools-$kernel"
+          fi
           test -x "$USBIP"
+          echo "USB/IP host executable: $(readlink -f "$USBIP")"
+          lsusb -t
           echo "USBIP=$USBIP" >> "$GITHUB_ENV"
           sudo "$USBIP" port
       - name: Boot native X11 from SDHI on ${{ matrix.profile }}

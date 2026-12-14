@@ -7,6 +7,18 @@
 export PATH=/bin
 [ -r /proc/cmdline ] || mount -t proc proc /proc
 [ -c /dev/ttyDP0 ] || mount -t devtmpfs devtmpfs /dev
+# Stage 1 is a static ramfs ELF: exec alone does not release its file pages.
+# Once the SD-backed PID 1 shell is running, it is no longer needed until
+# reboot (which recreates initramfs). Scope this to the 4 MiB profile.
+if [ "$" = 1 ] && [ "$0" = /init-stage2 ]; then
+    read -r bootline </proc/cmdline
+    case " $bootline " in
+        *" dp5.inlineprobe=1 "*)
+            if rm -f /init; then
+                echo "DP5 BOOTSTRAP RAM RECLAIMED"
+            fi ;;
+    esac
+fi
 echo
 echo "=== DATAPLUS 5 Linux (BusyBox sh) ==="
 uname -a

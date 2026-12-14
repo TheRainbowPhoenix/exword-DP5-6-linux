@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import socket
 import subprocess
@@ -131,6 +132,28 @@ def telnet_probe(token, outbound=False, showcase=False):
         print("DP5 NATIVE C AND JAVA ECHO SERVERS PASS")
 
 
+def wait_usbip_import(run, usbip, timeout=15):
+    """Wait for the host's asynchronous VHCI enumeration, never reattach."""
+    deadline = time.monotonic() + timeout
+    last = ""
+    while True:
+        try:
+            last = run("sudo", usbip, "port", timeout=5)
+        except RuntimeError as exc:
+            last = str(exc)
+            # libusbip can race the sysfs status/USB device tree immediately
+            # after attach. Do not hide unrelated command failures.
+            if "open vhci_driver" not in last and "list imported devices" not in last:
+                raise
+        else:
+            if re.search(r"\busbip://127\.0\.0\.1(?::\d+)?/1-1(?:\s|$)", last):
+                return last
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise RuntimeError("host USB/IP import did not settle: " + last)
+        time.sleep(min(.25, remaining))
+
+
 def verify_usbnet(port, usbip, tools, out, start_telnet=None, desktop=None, stop_http=None):
     tools = tools.resolve()
     usbip = str(usbip.resolve())
@@ -181,8 +204,8 @@ def verify_usbnet(port, usbip, tools, out, start_telnet=None, desktop=None, stop
         run(usbip, "list", "-r", "127.0.0.1")
         run("sudo", usbip, "attach", "-r", "127.0.0.1", "-b", "1-1")
         attached = True
+        wait_usbip_import(run, usbip)
         run("lsusb", "-t")
-        run("sudo", usbip, "port")
         run("sudo", "ip", "netns", "add", ns)
         ns_created = True
         # The host may rename usb0 to enx020000007701 asynchronously.
@@ -359,8 +382,7 @@ def verify_usbnet(port, usbip, tools, out, start_telnet=None, desktop=None, stop
         if attached:
             try:
                 # The runner is disposable. Detach the port for our busid only.
-                status = run("sudo", usbip, "port")
-                import re
+                status = wait_usbip_import(run, usbip, timeout=5)
                 for block in re.split(r"(?=^Port \d+:)", status, flags=re.M):
                     if "127.0.0.1" in block and "1-1" in block:
                         match = re.match(r"Port (\d+):", block)

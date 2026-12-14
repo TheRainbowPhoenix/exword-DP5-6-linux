@@ -414,7 +414,12 @@ def boot(args):
                 print("EXQLEM DP5 LINUX BOOT AND INTERACTIVE SHELL PASS", flush=True)
                 if args.usbip:
                     from exqlem_usbnet import verify_usbnet
-                    verify_usbnet(usb_port, args.usbip, args.usb_tools, out)
+                    def start_telnet():
+                        for key in ["u", "s", "b", "n", "e", "t", "f12",
+                                    "t", "e", "l", "n", "e", "t", "ret"]:
+                            qmp.press(key, .30)
+                        qmp.shot(out, "usb-telnet-start")
+                    verify_usbnet(usb_port, args.usbip, args.usb_tools, out, start_telnet)
                     qmp.shot(out, "linux-usbnet")
             finally:
                 if qmp is not None:

@@ -2,6 +2,7 @@
 """Real guest USB descriptors -> ExQlem bridge -> Linux vhci/cdc_ether -> IP.
 No socket forwarding, QEMU netdev, synthetic descriptor or host-side server.
 """
+import argparse
 import json
 import os
 from pathlib import Path
@@ -27,7 +28,76 @@ def interfaces():
             (p / "device/driver").resolve().name == "cdc_ether"}
 
 
-def verify_usbnet(port, usbip, tools, out):
+def telnet_probe(token):
+    """Tiny Telnet client for an isolated CI-only, explicitly enabled shell.
+
+    Refuse negotiation options we don't implement, except server echo/SGA.
+    Require actual command output, not the echoed command input.
+    """
+    import re
+    a = int(token, 16)
+    expected = f"DP5-TELNET-{a + 17}".encode()
+    command = f"echo DP5-TELNET-$(({a}+17)); uname -m; exit\r\n".encode()
+    assert expected not in command
+    transcript = bytearray()
+    pending = bytearray()
+    deadline = time.monotonic() + 30
+    sock = None
+    while time.monotonic() < deadline:
+        try:
+            sock = socket.create_connection((GUEST_IP, 2323), timeout=3)
+            break
+        except OSError:
+            time.sleep(.5)
+    if sock is None:
+        raise RuntimeError("guest telnetd not listening")
+    sent = False
+    with sock:
+        sock.settimeout(2)
+        while time.monotonic() < deadline:
+            try:
+                data = sock.recv(4096)
+            except socket.timeout:
+                continue
+            if not data:
+                break
+            pending.extend(data)
+            while pending:
+                if pending[0] != 255:
+                    transcript.append(pending.pop(0))
+                    continue
+                if len(pending) < 2:
+                    break
+                op = pending[1]
+                if op in (251, 252, 253, 254):
+                    if len(pending) < 3:
+                        break
+                    option = pending[2]
+                    if op == 251:  # WILL
+                        sock.sendall(bytes((255, 253 if option in (1, 3) else 254, option)))
+                    elif op == 253:  # DO
+                        sock.sendall(bytes((255, 251 if option == 3 else 252, option)))
+                    del pending[:3]
+                elif op == 250:
+                    end = pending.find(b"\xff\xf0", 2)
+                    if end < 0:
+                        break
+                    del pending[:end+2]
+                elif op == 255:
+                    transcript.append(255)
+                    del pending[:2]
+                else:
+                    del pending[:2]
+            if not sent and re.search(rb"(?:^|[\r\n])# ?", transcript):
+                sock.sendall(command)
+                sent = True
+    sys.stdout.write(transcript.decode("ascii", "replace"))
+    lines = transcript.replace(b"\r", b"").splitlines()
+    assert sent and expected in lines and b"sh4a_nofpueb" in lines, transcript
+    print("DP5 REMOTE TELNET SHELL PASS")
+
+
+def verify_usbnet(port, usbip, tools, out, start_telnet):
     tools = tools.resolve()
     usbip = str(usbip.resolve())
     sys.path.insert(0, str(tools))
@@ -103,11 +173,20 @@ def verify_usbnet(port, usbip, tools, out):
         assert "DP5 USB HTTP" in body.splitlines(), body
         assert any(line.strip().startswith("usb0:") for line in body.splitlines()), body
         (out / "usb-http-response.txt").write_text(body)
+        # Enable telnet only after the interface has been isolated and
+        # IP/HTTP were proven. Activation uses the actual guest keyboard.
+        start_telnet()
+        token = secrets.token_hex(3)
+        telnet = run(*prefix, sys.executable, str(Path(__file__).resolve()),
+                     "--telnet-probe", token, timeout=70)
+        assert "DP5 REMOTE TELNET SHELL PASS" in telnet, telnet
+        (out / "usb-telnet-transcript.txt").write_text(telnet)
         (out / "usbnet-verified.json").write_text(json.dumps({
             "transport": "SH7305 USB device FIFO -> USB/IP -> native Linux cdc_ether",
             "host": HOST_IP, "guest": GUEST_IP, "interface": iface,
-            "ping": "passed", "http_nonce": nonce, "http": "passed"}, indent=2))
-        print("DP5 USB CDC ETHERNET ICMP AND TCP HTTP PASS", flush=True)
+            "ping": "passed", "http_nonce": nonce, "http": "passed",
+            "telnet": "passed", "telnet_token": token}, indent=2))
+        print("DP5 USB CDC ETHERNET ICMP TCP HTTP AND TELNET PASS", flush=True)
     finally:
         if ns_created:
             try:
@@ -133,3 +212,10 @@ def verify_usbnet(port, usbip, tools, out):
             except subprocess.TimeoutExpired:
                 bridge.kill()
                 bridge.wait()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--telnet-probe", required=True)
+    args = parser.parse_args()
+    telnet_probe(args.telnet_probe)

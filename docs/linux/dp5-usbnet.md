@@ -18,8 +18,8 @@ manually. No gateway or forwarding is configured. The HTTP CGI echoes
 a nonce and real kernel architecture and network counters; it executes
 no client-supplied commands. nc is available. For intentional local
 debugging on a trusted USB cable, usbnet telnet starts a plaintext,
-unauthenticated root shell on port 2323. It is never started by CI or
-by default. Do not expose it to other networks. SSH is not included.
+unauthenticated root shell on port 2323. It is not started by default. CI explicitly types the local command
+only after isolating its USB interface in a private network namespace. Do not expose it to other networks. SSH is not included.
 
 CI boots the actual installed add-in from stock Library, requires the
 existing C, Java and keyboard tests, then connects the QEMU USB chardev.
@@ -28,7 +28,11 @@ attaches through native Linux vhci_hcd and requires a newly created
 cdc_ether interface. It moves only this interface into a private
 network namespace, sets 192.168.77.1/24, pings the guest, and curls
 a guest CGI with a fresh random nonce. A successful response must contain
-the nonce, uname machine and usb0 counters. No QEMU network backend,
+the nonce, uname machine and usb0 counters. Then CI types usbnet telnet
+using the emulated keyboard, connects over the same USB IP link, runs
+a randomized arithmetic echo and uname, and requires their actual
+output. No remote shell is enabled until that explicit local action.
+No QEMU network backend,
 TCP forwarding, or host server is used. Evidence is retained on failure.
 
 For manual Linux hosts with CDC ECM support, configure the new USB

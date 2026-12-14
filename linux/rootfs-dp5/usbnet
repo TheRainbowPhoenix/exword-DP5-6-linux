@@ -11,7 +11,9 @@ case "$1" in
         # Explicit local debugging only: no authentication or encryption.
         # Never enable by default. Only use on a trusted isolated USB link.
         mkdir -p /dev/pts
-        mount -t devpts devpts /dev/pts
+        if [ ! -e /dev/pts/ptmx ]; then
+            mount -t devpts devpts /dev/pts
+        fi
         echo "WARNING: unauthenticated root telnet on private USB link"
         telnetd -b 192.168.77.2:2323 -l /bin/sh
         ;;

@@ -29,7 +29,7 @@ class TestSupervisor(unittest.TestCase):
         )
 
     def preflight(self, name):
-        source = (ROOT / name).read_text()
+        source = (ROOT / name).read_text().split("\nrequire_alive()", 1)[0]
         # Read the command from the shipped script, not a duplicate command
         # that could pass while the real script contains a broken PID.
         blocks = re.findall(

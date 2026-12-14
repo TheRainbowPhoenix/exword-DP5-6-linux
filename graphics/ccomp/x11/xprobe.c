@@ -10,6 +10,12 @@ int main(void)
     Display *d=XOpenDisplay(NULL);
     if(!d)return 1;
     int s=DefaultScreen(d),sw=DisplayWidth(d,s),sh=DisplayHeight(d,s);
+    Visual *v=DefaultVisual(d,s);
+    if(DefaultDepth(d,s)!=16 || v->red_mask!=0xf800 ||
+       v->green_mask!=0x07e0 || v->blue_mask!=0x001f) {
+        fprintf(stderr,"X11 root is not RGB565\n"); XCloseDisplay(d); return 7;
+    }
+    puts("X11 RGB565 ROOT PASS");
     Window root=RootWindow(d,s),rr,p,*children=NULL;
     unsigned n=0;XWindowAttributes a[2];int found=0; Window focus; int revert; Window editor=0;
     if(sw!=528||sh!=320||!XQueryTree(d,root,&rr,&p,&children,&n))return 2;

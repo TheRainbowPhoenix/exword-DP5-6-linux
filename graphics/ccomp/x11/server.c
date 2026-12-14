@@ -18,9 +18,9 @@
 #include <time.h>
 #include <unistd.h>
 
-#define MAX_CLIENTS 8
+#define MAX_CLIENTS 5
 #define OSK_Y 216
-#define IO_SIZE 4096
+#define IO_SIZE 2048
 #define CHECK(call) do { if ((call)!=TINYX_OK) goto fail; } while (0)
 static tinyx_server *server;
 static tinyx_framebuffer_info fb;
@@ -129,14 +129,13 @@ static void shade(void *u,void *c,void *fragment)
     uint16_t *dst=fragment;
     int y0=azrp_fragment*CC_FRAG;
     for(int y=y0;y<y0+CC_FRAG;y++){
-        const uint32_t *src=(const void*)((const unsigned char*)fb.pixels+y*fb.stride_bytes);
+        const uint16_t *src=(const void*)((const unsigned char*)fb.pixels+y*fb.stride_bytes);
         if(keyboard&&y>=OSK_Y){
             for(int x=azrp_left;x<azrp_right;x++)*dst++=osk_pixel(x,y);
         } else {
-            for(int x=azrp_left;x<azrp_right;x++){
-                uint32_t v=src[x];
-                *dst++=((v>>8)&0xf800)|((v>>5)&0x07e0)|((v>>3)&0x001f);
-            }
+            size_t n=(size_t)(azrp_right-azrp_left);
+            memcpy(dst,src+azrp_left,n*sizeof(*dst));
+            dst+=n;
         }
     }
 }
@@ -187,9 +186,9 @@ static int repaint(void)
     }
     if(!dirty)return 0;
     if(tinyx_server_get_framebuffer(server,&fb)!=TINYX_OK||
-        fb.width!=CC_W||fb.height!=CC_H||fb.bits_per_pixel!=32||
-        fb.red_mask!=0xff0000||fb.green_mask!=0xff00||fb.blue_mask!=0xff||
-        fb.stride_bytes<CC_W*4)return -1;
+        fb.width!=CC_W||fb.height!=CC_H||fb.depth!=16||fb.bits_per_pixel!=16||
+        fb.red_mask!=0xf800||fb.green_mask!=0x07e0||fb.blue_mask!=0x001f||
+        fb.stride_bytes<CC_W*2)return -1;
     if(azrp_render_fragments(present))return -1;
     memset(azrp_damage,0,sizeof azrp_damage);frames++;
     if(want_dump)dump();
@@ -283,7 +282,7 @@ static void accept_peer(void)
     if(fd<0)return;
     for(int i=0;i<MAX_CLIENTS;i++)if(peers[i].fd<0){
         tinyx_client_config c;tinyx_client_config_init(&c);
-        c.input_buffer_limit=256*1024;c.output_buffer_limit=256*1024;
+        c.input_buffer_limit=32*1024;c.output_buffer_limit=64*1024;
         if(tinyx_client_open(server,&c,&peers[i].client)==TINYX_OK){peers[i].fd=fd;return;}
         break;
     }
@@ -343,10 +342,17 @@ int main(int argc,char **argv)
     }
     tinyx_screen_config screen;tinyx_screen_config_init(&screen);
     screen.framebuffer.width=CC_W;screen.framebuffer.height=CC_H;
+    static const tinyx_visual_config rgb565={TINYX_VISUAL_TRUE_COLOR,6,64,0xf800,0x07e0,0x001f};
+    static const tinyx_depth_config depths[]={{1,1,NULL,0},{16,16,&rgb565,1}};
+    screen.depths=depths;screen.depth_count=2;screen.root_depth_index=1;
+    screen.root_visual_index=0;
     tinyx_config config;tinyx_config_init(&config);config.initial_screen=&screen;
     config.host.monotonic_time_ms=now_ms;config.host.log=logger;
     tinyx_error error;
     if(tinyx_server_create(&config,&server,&error)!=TINYX_OK){fprintf(stderr,"TinyX: %s\n",error.message);goto fail;}
+    if(tinyx_server_get_framebuffer(server,&fb)!=TINYX_OK ||
+       fb.depth!=16 || fb.bits_per_pixel!=16 || fb.stride_bytes!=CC_W*2)goto fail;
+    fprintf(stderr,"TinyX RGB565 framebuffer %zu bytes\n",fb.size);
     if(!azrp_cmdq_setup(128,8192))goto fail;
     shader=azrp_register_shader(shade,NULL);if(shader<0)goto fail;
     listen_fd=open_socket(display);if(listen_fd<0){perror("X11 socket");goto fail;}

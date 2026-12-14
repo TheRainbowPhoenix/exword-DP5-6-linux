@@ -15,6 +15,13 @@ mkdir -p "$out"
 test "$(git -C "$tiny" rev-parse HEAD)" = db4a12b4d2ca65420432ad59f62200a42a4556e3
 test "$(git -C "$wm" rev-parse HEAD)" = 3b07872258a275fa013257b2c82206a6f4070e5e
 test "$(git -C "$st" rev-parse HEAD)" = 223909e008bae6fce33cc1ad72e8480fc36805ca
+# The memory-display backend has compile-time root-format constants.
+# Work from a pristine pinned archive so repeated builds are deterministic.
+rm -rf "$out/tinyx-src"
+mkdir -p "$out/tinyx-src"
+git -C "$tiny" archive HEAD | tar -xf - -C "$out/tinyx-src"
+tiny="$out/tinyx-src"
+python3 "$src/patch-tinyx.py" "$tiny"
 # CATWM upstream source stays pinned. Small target configuration only:
 # smaller borders/gaps, integer master ratio, a local terminal command.
 mkdir -p "$out/catwm-src"
@@ -34,8 +41,13 @@ s=c.read_text()
 a=s.index("unsigned long getcolor(const char* color) {")
 b=s.index("\n}",a)+2
 s=s[:a]+'''unsigned long getcolor(const char* color) {
-    /* TinyX root is always 24-bit TrueColor; no color database required. */
-    return strtoul(color + 1, NULL, 16);
+    unsigned long rgb = strtoul(color + 1, NULL, 16);
+    Visual *v = DefaultVisual(dis, DefaultScreen(dis));
+    if(v->red_mask == 0xf800 && v->green_mask == 0x07e0 && v->blue_mask == 0x001f)
+        return ((rgb >> 8) & 0xf800) | ((rgb >> 5) & 0x07e0) | ((rgb >> 3) & 0x001f);
+    if(v->red_mask == 0xff0000 && v->green_mask == 0xff00 && v->blue_mask == 0xff)
+        return rgb;
+    fprintf(stderr, "Unsupported root visual\\n"); exit(1);
 }'''+s[b:]
 s=s.replace("keys[i].function(keys[i].arg);\n        }\n    }\n}", "keys[i].function(keys[i].arg);\n        }\n    }\n    XFree(keysym);\n}",1)
 needle="XSelectInput(dis,root,SubstructureNotifyMask|SubstructureRedirectMask);"

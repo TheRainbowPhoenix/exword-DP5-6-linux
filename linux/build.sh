@@ -97,7 +97,7 @@ do_busybox_dp5() {
             cat "$BB_DIR/config.log" >&2
             exit 1
         }
-        for option in CONFIG_ASH_TEST CONFIG_TEST CONFIG_TEST1 CONFIG_KILL CONFIG_UMOUNT CONFIG_SYNC CONFIG_DD; do
+        for option in CONFIG_ASH_TEST CONFIG_TEST CONFIG_TEST1 CONFIG_KILL CONFIG_UMOUNT CONFIG_SYNC CONFIG_DD CONFIG_FEATURE_MOUNT_FLAGS; do
             grep -Fx "$option=y" .config
         done
         cp .config "$BB_DIR/busybox.config"

@@ -286,6 +286,10 @@ def wait_console(qmp, out, glyphs, predicate, name, timeout):
             with history.open("a") as log:
                 log.write(text+"\n---\n")
             last = text
+        if name == "linux-sd-persistence" and "DP5 SD PERSISTENCE FAILED" in text:
+            qmp.shot(out, "linux-sd-failed")
+            (out / "linux-sd-failed.txt").write_text(text)
+            raise RuntimeError("guest SD persistence check failed:\n" + text)
         if "Kernel panic - not syncing" in text or "Out of memory and no killable processes" in text:
             qmp.shot(out, "linux-kernel-panic")
             (out / "linux-kernel-panic.txt").write_text(text)
@@ -528,6 +532,8 @@ def boot(args):
                         qmp.shot(out, "final")
                         (out / "registers.txt").write_text(qmp.hmp("info registers"))
                         (out / "tlb.txt").write_text(qmp.hmp("info tlb"))
+                        if args.system_map:
+                            retain_printk(qmp, out, args.system_map)
                     except (OSError, EOFError, RuntimeError) as exc:
                         print("final diagnostics:", exc, flush=True)
                     try:
@@ -557,8 +563,28 @@ def boot(args):
                     shutil.copyfile(card, out / "sd-persist.img")
 
 
+def retain_printk(qmp, out, system_map):
+    """Retain the fixed 4 KiB DP5 printk text ring and resolve addresses."""
+    import bisect
+    symbols = sorted((int(p[0], 16), p[2]) for line in system_map.read_text().splitlines()
+                     if len(p := line.split()) == 3)
+    addresses = [a for a, _ in symbols]
+    log = next(a for a, name in symbols if name == "__log_buf")
+    raw = qmp.read_phys(out, log & 0x1fffffff, 4096, "kernel-printk.bin")
+    strings = [m.decode("ascii") for m in re.findall(rb"[ -~]{5,}", raw)]
+    trace = []
+    for value in re.findall(rb"\[<(8c[0-9a-fA-F]{6})>\]", raw):
+        address = int(value, 16)
+        i = bisect.bisect_right(addresses, address) - 1
+        if i >= 0:
+            base, name = symbols[i]
+            trace.append(f"{address:08x} {name}+0x{address-base:x}")
+    (out / "kernel-printk.txt").write_text("\n".join(strings + ["", "Resolved addresses:"] + trace) + "\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--system-map", type=Path, help="retain kernel printk ring and symbolize panic addresses")
     parser.add_argument("--image", help="already pulled ExQlem Docker image or ID")
     for name in ("qemu","plugin"):
         parser.add_argument("--"+name,type=Path)

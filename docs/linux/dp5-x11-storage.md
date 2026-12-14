@@ -201,3 +201,10 @@ profiles retain their default allocator and stack policies. These are
 experimental choices, not a proven 4 MiB boot or desktop. The 4 MiB
 physical kernel must not be used until stack-depth and storage tests pass.
 CI now fails immediately on a kernel panic instead of waiting 360 seconds.
+
+A local replay with the pre-seeded card verified all three fingerprints
+and native CMD18 reads. The existing BusyBox forwarded noexec to VFAT
+because CONFIG_FEATURE_MOUNT_FLAGS was disabled. Enable and assert the
+option rather than weakening /data's nodev/nosuid/noexec protections.
+CI also records the 4 KiB printk text ring and resolves stack addresses
+from the exact System.map; persistence failures have an explicit marker.

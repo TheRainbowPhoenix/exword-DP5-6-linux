@@ -8,8 +8,10 @@ case " $(cat /proc/cmdline) " in
 esac
 mounted=
 cleanup() {
+    rc=$?
     if [ "$mounted" = 1 ]; then umount /data || :; fi
     rm -f /tmp/sd-proof.bin
+    [ "$rc" = 0 ] || echo "DP5 SD PERSISTENCE FAILED rc=$rc"
 }
 trap cleanup EXIT
 trap 'exit 1' INT TERM HUP

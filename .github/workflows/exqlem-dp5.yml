@@ -321,7 +321,8 @@ jobs:
             --image "$EXQLEM_RUNTIME_IMAGE" \
             --fixture "$(dirname "$(dirname "$rom")")" \
             --package build/package-storage/DP5LP --out build/exqlem-storage-evidence \
-            --sd-image build/linux/out-dp5-storage/sd.img --ram-mib ${{ matrix.ram }} --x11 --sd-write-test
+            --sd-image build/linux/out-dp5-storage/sd.img --ram-mib ${{ matrix.ram }} --x11 --sd-write-test \
+            --system-map build/linux/out-dp5-storage/kbuild/System.map
       - name: Check persisted files in actual card backing image
         if: always() && hashFiles('build/exqlem-storage-evidence/sd-persist.img') != ''
         run: |

@@ -4,6 +4,7 @@
  * SDSC geometry and the write path require physical-device validation.
  * Writes are disabled unless explicitly enabled with dp5.sdwrite=1. */
 #include <linux/bio.h>
+#include <linux/backing-dev.h>
 #include <linux/blkdev.h>
 #include <linux/delay.h>
 #include <linux/highmem.h>
@@ -315,6 +316,13 @@ static int dp5_sd_register(void)
     set_disk_ro(disk, !writable);
     rc = add_disk(disk);
     if (!rc) {
+#ifdef CONFIG_SH_DP5_LOWRAM
+        /* Default 128 KiB speculative file readahead per mapping is
+         * excessive when several ELF images fault concurrently. */
+        WRITE_ONCE(disk->bdi->ra_pages, 4);
+        pr_info("dp5sd: lowram readahead %lu KiB\n",
+                disk->bdi->ra_pages << (PAGE_SHIFT-10));
+#endif
         pr_info("dp5sd: %s %s, %llu sectors\n",
                 writable ? "read-write" : "read-only",
                 high_capacity ? "SDHC" : "SDSC",

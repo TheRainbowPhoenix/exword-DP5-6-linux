@@ -43,3 +43,11 @@ CONFIG_COMPAT_32BIT_TIME=y
 CONFIG_INITRAMFS_COMPRESSION_NONE=y
 # CONFIG_RD_XZ is not set
 # CONFIG_INITRAMFS_PRESERVE_MTIME is not set
+
+# No core dumps to the RAM filesystem on an application fault. Keep
+# explicit SH fault diagnostics and PSS/RSS instead.
+# CONFIG_COREDUMP is not set
+# The board's own ECM netdev needs no generic Ethernet drivers or PTP.
+# CONFIG_ETHERNET is not set
+# CONFIG_PTP_1588_CLOCK is not set
+# CONFIG_PPS is not set

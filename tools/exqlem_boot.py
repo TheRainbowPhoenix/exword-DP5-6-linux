@@ -444,9 +444,14 @@ def boot(args):
                 boot_text=wait_console(qmp, out, glyphs, userspace_ready,
                              "linux-userspace", 360)
                 if sd_image:
-                    # Keep all observed console screens, not just the final
-                    # 40 rows. A real SD boot must verify all three sectors.
-                    observed=(out/"linux-userspace-history.txt").read_text()
+                    # Query the saved *guest-read* sector proof after the
+                    # shell starts. A fast boot may scroll past early logs.
+                    for key in "sdprobe":
+                        qmp.press(key, .35, hold=.45)
+                    qmp.press("ret", .5)
+                    observed=wait_console(qmp,out,glyphs,
+                        lambda t: "DP5 SD BOOT PROOF END" in t,
+                        "linux-sd-boot-proof",60)
                     import re
                     assert "SD BPB hash="+expected_sd["bpb_hash"] in observed, observed
                     for label in ("ROOT","APPS"):
@@ -523,6 +528,7 @@ def boot(args):
                     wait_console(qmp, out, glyphs,
                                  lambda t: "DP5 SD PERSISTENCE PASS" in t,
                                  "linux-sd-persistence", 90)
+                    (out/"sd-guest-write-pass").write_text("DP5 SD PERSISTENCE PASS\n")
                 if args.x11:
                     from exqlem_x11 import verify_x11
                     if args.usbip:

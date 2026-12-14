@@ -39,6 +39,11 @@ if [ "${DP5_X11:-0}" = 1 ]; then
     DP5_X11_RAM=${DP5_X11_RAM:-8}
     # Networking is the default for the experimental 4 MiB target.
     if [ "$DP5_X11_RAM" = 4 ]; then DP5_USB_NET=${DP5_USB_NET:-1}; fi
+    # Network overhead also warrants the lean kernel for the 6 MiB net profile.
+    DP5_LEAN_KERNEL=0
+    if [ "$DP5_X11_RAM" = 4 ] || { [ "$DP5_X11_RAM" = 6 ] && [ "${DP5_USB_NET:-0}" = 1 ]; }; then
+        DP5_LEAN_KERNEL=1
+    fi
     case "$DP5_X11_RAM" in
         4) x11_ram=0x00400000 ;;
         6) x11_ram=0x00600000 ;;
@@ -180,6 +185,7 @@ dir /apps 0755 0 0
 dir /data 0755 0 0
 file /bin/sddata $HERE/rootfs-dp5/sddata 0755 0 0
 file /bin/sdtest $HERE/rootfs-dp5/sdtest 0755 0 0
+file /bin/sdprobe $HERE/rootfs-dp5/sdprobe 0755 0 0
 file /init $OUT/storage-init 0755 0 0
 file /init-stage2 $HERE/rootfs-dp5/init 0755 0 0
 slink /bin/busybox /apps/dp5x11/busybox.bin 0777 0 0
@@ -277,7 +283,7 @@ EOF
     if [ "$BOARD" = dp5 ] && [ "${DP5_X11:-0}" = 1 ]; then
         "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT/kbuild" "$OUT/kbuild/.config" "$HERE/configs/dp5-x11.fragment" > /dev/null
         "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT/kbuild" "$OUT/kbuild/.config" "$HERE/configs/dp5-x11-storage.fragment" > /dev/null
-        if [ "$DP5_X11_RAM" = 4 ]; then
+        if [ "$DP5_LEAN_KERNEL" = 1 ]; then
             "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT/kbuild" "$OUT/kbuild/.config" "$HERE/configs/dp5-x11-4m.fragment" > /dev/null
         fi
         "$KSRC/scripts/config" --file "$OUT/kbuild/.config" --set-val MEMORY_SIZE "$x11_ram"
@@ -292,7 +298,7 @@ EOF
         echo 'CONFIG_SH_DP5_EXQLEM=y' >> "$OUT/kbuild/.config"
     fi
     # Lowram must unpack the tiny uncompressed root before device initcalls.
-    if [ "$BOARD" = dp5 ] && [ "${DP5_X11:-0}" = 1 ] && [ "$DP5_X11_RAM" = 4 ]; then
+    if [ "$BOARD" = dp5 ] && [ "${DP5_X11:-0}" = 1 ] && [ "$DP5_LEAN_KERNEL" = 1 ]; then
         DP5_CMDLINE="${DP5_CMDLINE:-console=ttyDP0 rdinit=/init dp5.x11=1 dp5.sd=1 dp5.apps=/dev/dp5sd1} initramfs_async=0"
     fi
     # DP5: ローダはコマンドラインを渡さない。DP5_CMDLINE="dp5keys.init=1" のように渡すと、カーネルに内蔵する(CMDLINE_EXTEND)。DP10 には影響しない
@@ -306,7 +312,7 @@ EOF
             grep -Fx "CONFIG_$option=y" "$OUT/kbuild/.config"
         done
         grep -Fx "CONFIG_MEMORY_SIZE=$x11_ram" "$OUT/kbuild/.config"
-        if [ "$DP5_X11_RAM" = 4 ]; then
+        if [ "$DP5_LEAN_KERNEL" = 1 ]; then
             grep -Fx CONFIG_SH_DP5_LOWRAM=y "$OUT/kbuild/.config"
             grep -Fx CONFIG_INITRAMFS_COMPRESSION_NONE=y "$OUT/kbuild/.config"
             ! grep -Fx CONFIG_RD_XZ=y "$OUT/kbuild/.config" || exit 1
@@ -320,7 +326,7 @@ EOF
         if [ "${DP5_USB_NET:-0}" = 1 ]; then
             grep -Fx CONFIG_INET=y "$OUT/kbuild/.config"
             grep -Fx CONFIG_POSIX_TIMERS=y "$OUT/kbuild/.config"
-            if [ "$DP5_X11_RAM" = 4 ]; then grep -Fx CONFIG_INET_TABLE_PERTURB_ORDER=10 "$OUT/kbuild/.config"; fi
+            if [ "$DP5_LEAN_KERNEL" = 1 ]; then grep -Fx CONFIG_INET_TABLE_PERTURB_ORDER=10 "$OUT/kbuild/.config"; fi
         fi
         grep -Fx "slink /bin/kill busybox 0777 0 0" "$INITRAMFS_SRC"
         ! grep -Eq "^file /bin/(busybox|ccapps|ccomp-x11) " "$INITRAMFS_SRC" || exit 1

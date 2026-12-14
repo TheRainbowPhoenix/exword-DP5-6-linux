@@ -31,30 +31,38 @@ static unsigned hash_sector(const unsigned char *p)
     for (unsigned i=0;i<512;i++) h=(h^p[i])*16777619u;
     return h;
 }
-static void raw_probe(const char *device)
+static int raw_probe(const char *device)
 {
     unsigned char b[512];
     int fd=open(device,O_RDONLY);
-    unsigned root, data, cluster=0, spc, entries, fatsz;
-    if(fd<0) return;
+    unsigned root, data, cluster=0, spc, entries, fatsz, bpb_hash, root_hash;
+    int proof, rc=-1;
+    if(fd<0) return -1;
     if(pread(fd,b,512,0)!=512) goto done;
-    dprintf(1,"SD BPB hash=%08x sig=%02x%02x\n",hash_sector(b),b[510],b[511]);
+    if(b[510]!=0x55 || b[511]!=0xaa) goto done;
+    bpb_hash=hash_sector(b);
     spc=b[13]; entries=le16(b+17); fatsz=le16(b+22);
     if(le16(b+11)!=512 || !entries || !spc || !fatsz) goto done;
     root=le16(b+14)+b[16]*fatsz;
     data=root+(entries*32+511)/512;
     if(pread(fd,b,512,(off_t)root*512)!=512) goto done;
-    dprintf(1,"SD ROOT lba=%u hash=%08x name=%.11s\n",root,hash_sector(b),b);
+    root_hash=hash_sector(b);
     for(unsigned i=0;i<512;i+=32)
         if(!memcmp(b+i,"DP5X11     ",11)) {cluster=le16(b+i+26);break;}
     if(cluster<2) goto done;
     data+=(cluster-2)*spc;
     if(pread(fd,b,512,(off_t)data*512)!=512) goto done;
-    dprintf(1,"SD APPS lba=%u hash=%08x\n",data,hash_sector(b));
-    for(unsigned i=0;i<512 && b[i];i+=32)
-        if(b[i]!=0xe5 && b[i+11]!=0x0f) dprintf(1,"SD SFN %.11s\n",b+i);
+    /* Persist only the actual guest-read evidence, not the host hashes.
+     * The console is 40 rows and can scroll during fast kernel boot. */
+    proof=open("/tmp/sd-boot-proof",O_WRONLY|O_CREAT|O_TRUNC,0600);
+    if(proof<0) goto done;
+    if(dprintf(proof,"SD BPB hash=%08x sig=55aa\nSD ROOT lba=%u hash=%08x\nSD APPS lba=%u hash=%08x\n",
+               bpb_hash,root,root_hash,data,hash_sector(b))>=0)
+        rc=0;
+    if(close(proof)) rc=-1;
 done:
     close(fd);
+    return rc;
 }
 static void list_dir(const char *path)
 {
@@ -106,15 +114,20 @@ int main(void)
     if (stat(device, &st)) fatal(device);
     if (!S_ISBLK(st.st_mode)) { errno = ENOTBLK; fatal(device); }
     dprintf(1,"DP5 STORAGE DEVICE %s\n",device);
-    if(probe) raw_probe(device);
+    if(probe && raw_probe(device)) { errno=EIO; fatal("SD sector probe"); }
     if (mount(device, "/apps", "vfat", MS_RDONLY | MS_NODEV | MS_NOSUID,
               "uid=0,gid=0,fmask=0022,dmask=0022,shortname=lower"))
         fatal("mount /apps");
-    if(probe) {list_dir("/apps");list_dir("/apps/dp5x11");}
     if (stat("/apps/dp5x11/busybox.bin",&st) || access("/apps/dp5x11/busybox.bin", X_OK)) {
         int saved=errno;
-        if(!probe) {list_dir("/apps");list_dir("/apps/dp5x11");}
+        list_dir("/apps");list_dir("/apps/dp5x11");
         errno=saved;fatal("busybox.bin");
+    }
+    if(probe) {
+        fd=open("/tmp/sd-boot-proof",O_WRONLY|O_APPEND);
+        if(fd<0) fatal("SD boot proof");
+        if(dprintf(fd,"DP5 BUSYBOX bytes=%lu\n",(unsigned long)st.st_size)<0 || close(fd))
+            fatal("SD boot proof write");
     }
     dprintf(1,"DP5 BUSYBOX bytes=%lu\n",(unsigned long)st.st_size);
     dprintf(1, "DP5 STORAGE INIT: file-backed BusyBox\n");

@@ -351,7 +351,7 @@ jobs:
             --sd-image build/linux/out-dp5-storage/sd.img --ram-mib ${{ matrix.ram }} --x11 --sd-write-test \
             --system-map build/linux/out-dp5-storage/kbuild/System.map "${usbargs[@]}"
       - name: Check persisted files in actual card backing image
-        if: always() && hashFiles('build/exqlem-storage-evidence/sd-persist.img') != ''
+        if: always() && hashFiles('build/exqlem-storage-evidence/sd-guest-write-pass') != ''
         run: |
           set -o pipefail
           python3 tools/verify_dp5_sd_persist.py build/linux/out-dp5-storage/sd.img build/exqlem-storage-evidence/sd-persist.img | tee build/exqlem-storage-evidence/sd-persistence-verified.txt

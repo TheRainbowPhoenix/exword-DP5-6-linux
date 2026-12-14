@@ -268,3 +268,21 @@ rewind the PC as for software TRAPA, since the UBC vector uses the same
 handler. Full profiles retain the original hardware breakpoint handler.
 This fixes the identified missing symbol without restoring perf or
 removing IPv4; full native linking and boot remain CI validation gates.
+
+## CI 49336255186 recovery
+
+Both 4 MiB kernels linked and reached BusyBox. The offline guest passed
+persistent writes and brought up native RGB332 TinyX, but CATWM died
+with SIGSEGV (139), MemAvailable=140 KiB. The 4 MiB network guest was
+stopped by a missed BPB log line: the other two sector hashes matched
+exactly, but the 40-row console scrolled before the first sample.
+Stage 1 now saves actual raw-sector hashes and mounted BusyBox size to
+a small boot proof; CI explicitly queries sdprobe at the shell, requiring
+all three exact hashes. Host persistence verification is gated on the
+guest write test actually running and passing; a boot failure still fails
+the job. The 6 MiB network guest passed ICMP/HTTP and SD, then its server
+died with status 132 during client startup. This is not a demonstrated
+OOM kill (which would return 137). Use the same lean kernel on 6 MiB net,
+disable unused PTP and core dumps, limit speculative SD readahead to four
+pages, and preserve TCP/UDP and the real full desktop test. The 6/8 MiB
+offline baseline profiles remain unchanged except for the proof query.

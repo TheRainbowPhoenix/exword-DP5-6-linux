@@ -1,0 +1,5 @@
+#!/bin/sh
+# Report the guest's early raw reads, independently of console scrolling.
+set -eu
+cat /tmp/sd-boot-proof
+echo "DP5 SD BOOT PROOF END"

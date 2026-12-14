@@ -151,3 +151,11 @@ with 1 KiB I/O buffers and smaller client queues. CI builds 4, 6 and 8 MiB
 independently. The 4 MiB profile additionally requests small kernel tables,
 ramfs rather than tmpfs, no sysfs or network filesystems and madvise support.
 These are experimental changes: no 4 MiB boot or desktop has been verified.
+
+The native SD driver now sends CMD18/CMD25 for multi-sector bvecs, CMD17/CMD24
+for singles, CMD12 for multi-transfer completion, and CMD13 after writes.
+Only dp5.sdwrite=1 plus the controller's non-write-protected status enables
+writes. SDSC uses the CSD v1 capacity formula and CMD16, byte addressing;
+SDHC uses CSD v2 and sector addressing. An allocation-free bio queue and
+one 512-byte worker bounce buffer avoid per-request GFP_ATOMIC failures.
+Physical controller programming timings and SDSC remain unvalidated.

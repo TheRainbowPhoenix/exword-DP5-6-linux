@@ -32,6 +32,10 @@ jobs:
         run: |
           cc -std=c99 -Wall -Wextra -Werror -fsanitize=address,undefined tools/test_dp5_fugue.c -o /tmp/fugue-test
           /tmp/fugue-test
+      - name: Validate SDHC/SDSC geometry and byte addresses
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror tools/test_dp5_sd_geometry.c -o /tmp/sd-geometry-test
+          /tmp/sd-geometry-test
       - run: bash tools/build-ccomp-linux.sh --host-only build/ccomp-host
       - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libx11-dev x11proto-dev python3-pil busybox libjpeg-turbo8 libslirp0
       - name: Execute the shipped init and startx supervisor checks with BusyBox

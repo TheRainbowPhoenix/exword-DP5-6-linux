@@ -1,6 +1,11 @@
 # Native X11 low-memory profile
 
-Buildroot / musl, big-endian SH4A no-FPU, 8 MiB Linux managed memory.
+Buildroot / musl, big-endian SH4A no-FPU, 14 MiB Linux managed memory for emulator bring-up. The 8 MiB profile
+(DP5_X11_RAM=8) currently runs out of memory unpacking the initramfs.
+This is not a physical-device RAM claim. The emulator's display buffers
+remain above the 14 MiB Linux boundary. Compressed boot staging is
+expanded to 4 MiB; the kernel must still expand below 0x0c800000.
+The original non-emulator loader layout is unchanged.
 No Alpine root filesystem: it has no official SH4 target, and adding apk
 and a distribution root would cost RAM. The existing BusyBox 1.38 root
 provides vi, sh, ps, free, wc, cmp, and the original utilities.

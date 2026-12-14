@@ -11,7 +11,7 @@ typedef unsigned int u32;
 
 #define DP5_RAM_PHYS 0x0C000000u
 #ifdef DP5_EXQLEM
-/* ExQlem exposes 16 MiB. The kernel uses the lower 8 MiB; stage above it. */
+/* ExQlem exposes 16 MiB. The kernel expands below the staging area before reclaiming it. */
 #define DP5_RAM_BYTES 0x01000000u
 #else
 #define DP5_RAM_BYTES 0x00800000u /* 8 MiB */
@@ -28,12 +28,12 @@ typedef unsigned int u32;
 
 /* 空き帯(静的な推定): 物理 0x0C253C24 〜 0x0C3A0000。zImage は 4 KiB 境界の 0x0C254000 から置く。 */
 #ifdef DP5_EXQLEM
-#define DP5_BAND_LIMIT_PHYS 0x0CA00000u
+#define DP5_BAND_LIMIT_PHYS 0x0CC00000u
 #define DP5_ZIMG_PHYS 0x0C800000u
 #define DP5_ZIMG_P1 0x8C800000u
 #define DP5_ZIMG_P2 0xAC800000u
-#define DP5_STUB_PHYS 0x0C9FF000u
-#define DP5_STUB_P2 0xAC9FF000u
+#define DP5_STUB_PHYS 0x0CBFF000u
+#define DP5_STUB_P2 0xACBFF000u
 #else
 #define DP5_BAND_LIMIT_PHYS 0x0C3A0000u
 #define DP5_ZIMG_PHYS 0x0C254000u

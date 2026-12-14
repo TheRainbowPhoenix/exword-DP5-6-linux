@@ -188,7 +188,7 @@ jobs:
           DP5_EXQLEM=1 DP5_USB_NET=1 DP5_X11=1 BOARD=dp5 DP5_CMDLINE="console=ttyDP0 rdinit=/init exqlem.test=1 dp5.x11=1" bash linux/build.sh kernel
           grep -Fx CONFIG_SH_DP5_EXQLEM=y build/linux/out-dp5/kbuild/.config
           grep -Fx CONFIG_BOOT_LINK_OFFSET=0x00800000 build/linux/out-dp5/kbuild/.config
-          grep -Fx CONFIG_MEMORY_SIZE=0x00800000 build/linux/out-dp5/kbuild/.config
+          grep -Fx CONFIG_MEMORY_SIZE=0x00e00000 build/linux/out-dp5/kbuild/.config
           grep -Fx CONFIG_FUTEX=y build/linux/out-dp5/kbuild/.config
           grep -Fx CONFIG_PROC_PAGE_MONITOR=y build/linux/out-dp5/kbuild/.config
           grep -Fx CONFIG_VI=y build/linux/busybox-dp5/busybox.config

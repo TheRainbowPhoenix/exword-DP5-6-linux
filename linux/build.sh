@@ -214,6 +214,14 @@ EOF
     fi
     if [ "$BOARD" = dp5 ] && [ "${DP5_X11:-0}" = 1 ]; then
         "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT/kbuild" "$OUT/kbuild/.config" "$HERE/configs/dp5-x11.fragment" > /dev/null
+        # Only the emulator X11 profile can use the additional RAM.
+        [ "${DP5_EXQLEM:-0}" = 1 ] || { echo "X11 bring-up requires DP5_EXQLEM=1" >&2; exit 1; }
+        case "${DP5_X11_RAM:-14}" in
+            8) x11_ram=0x00800000 ;;
+            14) x11_ram=0x00e00000 ;;
+            *) echo "DP5_X11_RAM must be 8 or 14" >&2; exit 1 ;;
+        esac
+        "$KSRC/scripts/config" --file "$OUT/kbuild/.config" --set-val MEMORY_SIZE "$x11_ram"
     fi
     echo "CONFIG_INITRAMFS_SOURCE=\"$INITRAMFS_SRC\"" >> "$OUT/kbuild/.config"
     if [ "$BOARD" = dp5 ] && [ "${DP5_EXQLEM:-0}" = 1 ]; then

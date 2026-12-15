@@ -51,6 +51,17 @@ class TouchTyper:
         self.text(text+"\n")
         self.panel(False)
 
+def wait_screenshot(qmp,out,name,predicate,timeout):
+    deadline=time.monotonic()+timeout
+    while True:
+        im=qmp.shot(out,name)
+        if predicate(im):
+            return im
+        if time.monotonic()>=deadline:
+            raise AssertionError(f"{name}: expected application pixels did not appear")
+        time.sleep(.5)
+
+
 def verify_desktop_dev(qmp,out):
     t=TouchTyper(qmp)
     # The baseline vi wrapper has returned to an interactive shell in
@@ -78,10 +89,10 @@ def verify_desktop_dev(qmp,out):
     qmp.shot(out,"x11-touch-editor-focused")
     t.text("i"+C_SOURCE.rstrip("\n"))
     qmp.shot(out,"x11-touch-c-source-osk")
-    t.text("\x1b")
+    t.text("\x1b:w\n")
     t.panel(False)
-    t.text("ZZ")
     time.sleep(2)
+    # Keep vi open on the saved C file while the other tile compiles.
     qmp.shot(out,"x11-touch-c-saved")
     # Compile/run in the OTHER tile; no shell typing shortcut via QMP.
     qmp.touch(120,80)
@@ -91,6 +102,7 @@ def verify_desktop_dev(qmp,out):
     t.text("\n")
     t.panel(False)
     time.sleep(12)
+    qmp.shot(out,"x11-native-sh4cc-compiled")
     t.command("/tmp/hello >/data/hello.txt")
     t.command("cat /data/hello.txt")
     t.command("cat /tmp/hello >/data/hello.elf")
@@ -114,12 +126,13 @@ def verify_desktop_dev(qmp,out):
     qmp.shot(out,"x11-launcher")
     # Third tile is in the lower-right half; select the second menu row.
     qmp.touch(420,220,gap=2,hold=.45)
-    line=qmp.shot(out,"x11-js-line")
-    # RGB565 red and green diagonals must both be visible in the LCD.
-    rgb=line.convert("RGB")
-    pixels=list(rgb.getdata())
-    assert sum(r>180 and g<70 and b<70 for r,g,b in pixels)>25,"missing red JS line"
-    assert sum(g>180 and r<70 and b<70 for r,g,b in pixels)>25,"missing green JS line"
+    # Allow actual file-backed loading and repaint to finish, without
+    # retrying the touch or accepting an unchanged launcher screenshot.
+    def line_visible(im):
+        pixels=list(im.convert("RGB").crop((316,160,526,318)).getdata())
+        return (sum(r>180 and g<70 and b<70 for r,g,b in pixels)>25 and
+                sum(g>180 and r<70 and b<70 for r,g,b in pixels)>25)
+    wait_screenshot(qmp,out,"x11-js-line",line_visible,30)
     qmp.press("f4",2,hold=.4)
     qmp.touch(120,80)
     t.command("mqjs /apps/dp5x11/dino.js")
@@ -132,8 +145,13 @@ def verify_desktop_dev(qmp,out):
     qmp.press("f4",2,hold=.4)
     qmp.touch(120,80)
     t.command("mqjs /apps/dp5x11/web.js >/data/web.txt")
-    time.sleep(12)
-    qmp.shot(out,"x11-js-web")
+    # The viewer draws its blue title only after net.get and print succeed.
+    # Host persistence separately proves the precise randomized HTTP body.
+    def web_visible(im):
+        pixels=list(im.convert("RGB").crop((316,160,526,318)).getdata())
+        return (sum(b>180 and r<70 and g<70 for r,g,b in pixels)>25 and
+                sum(min(r,g,b)>220 for r,g,b in pixels)>1000)
+    wait_screenshot(qmp,out,"x11-js-web",web_visible,45)
     qmp.press("f4",2,hold=.4)
     qmp.touch(120,80)
     t.command("sync")

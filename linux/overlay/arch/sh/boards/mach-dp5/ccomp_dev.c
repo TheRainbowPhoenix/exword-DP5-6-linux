@@ -192,6 +192,16 @@ static struct miscdevice display = {
 static int __init display_init(void)
 {
 	BUILD_BUG_ON(DP5_CCOMP_DMA_PHYS + DP5_CCOMP_DMA_RESERVE > DP5_CCOMP_DMA_LIMIT);
+	if (touch_enabled) {
+		/* Stock ROM leaves pen IRQ0 (INTEVT 0x600) unmasked.
+		 * Linux intentionally polls the converter, and registers no
+		 * external IRQ0 handler. A held pen otherwise continuously
+		 * interrupts the CPU, starving TMU and the polling loop.
+		 * INTMSK0 (write-one-to-set), bit 7: mask IRQ0 only.
+		 * Do not change the GPIO level or other interrupt sources. */
+		__raw_writeb(0x80, (void __iomem *)0xa4140044UL);
+		pr_info("dp5touch: masked firmware pen IRQ0 for polling\n");
+	}
 	return misc_register(&display);
 }
 device_initcall(display_init);

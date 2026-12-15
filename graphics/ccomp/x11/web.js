@@ -7,7 +7,7 @@ for (;;) {
   var cols=Math.max(8,((g.width()-16)/6)|0), rows=Math.max(1,((g.height()-32)/12)|0);
   g.dclear(g.C_WHITE);
   g.dtext(8,14,g.C_BLUE,"HTTP text viewer");
-  for(var i=0;i<rows;i++)g.dtext(8,28+i*12,g.C_BLACK,txt.substr(offset+i*cols,cols));
+  for(var i=0;i<rows;i++)g.dtext(8,28+i*12,g.C_BLACK,txt.substring(offset+i*cols,offset+(i+1)*cols));
   g.dupdate();
   var e=g.getkeyevent(100);
   if(e.type===g.KEYEV_DOWN){

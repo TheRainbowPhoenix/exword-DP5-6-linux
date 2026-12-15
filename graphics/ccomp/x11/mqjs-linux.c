@@ -56,6 +56,11 @@ FN(dtext){int v[3];if(argc<4||args(ctx,argc,argv,v,3))return bad(ctx);JSCStringB
 FN(dupdate){XFlush(d);return JS_UNDEFINED;}
 FN(width){return JS_NewInt32(ctx,w);}
 FN(height){return JS_NewInt32(ctx,h);}
+FN(ticks){
+    struct timespec t;
+    if(clock_gettime(CLOCK_MONOTONIC,&t))return JS_ThrowTypeError(ctx,"monotonic clock unavailable");
+    return JS_NewInt32(ctx,(int32_t)((uint64_t)t.tv_sec*1000+t.tv_nsec/1000000));
+}
 FN(wait){int v[1];if(args(ctx,argc,argv,v,1)||v[0]<0||v[0]>10000)return bad(ctx);XFlush(d);poll(NULL,0,v[0]);return JS_UNDEFINED;}
 static int mapkey(KeySym k)
 {

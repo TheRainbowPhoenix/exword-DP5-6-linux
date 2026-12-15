@@ -5,7 +5,19 @@ from PIL import ImageChops
 
 PAGES = ("1234567890.,/-\\:;?=+!@#$%^&*()",
          "1234567890[]{}<>|'\"\x60_%~!@#$^&*")
-C_SOURCE = '#include <stdio.h>\nint flag=1;\nint zero;\nint main(void){if(flag&&!zero)puts("Hello world");return 0;}\n'
+C_SOURCE = (
+    '#include <stdio.h>\n'
+    '\n'
+    'int flag = 1;\n'
+    'int zero;\n'
+    '\n'
+    'int main(void)\n'
+    '{\n'
+    '    if (flag && !zero)\n'
+    '        puts("Hello world");\n'
+    '    return 0;\n'
+    '}\n'
+)
 
 class TouchTyper:
     def __init__(self,qmp):
@@ -51,7 +63,7 @@ class TouchTyper:
         self.text(text+"\n")
         self.panel(False)
 
-def wait_screenshot(qmp,out,name,predicate,timeout):
+def wait_screenshot(qmp,out,name,predicate,timeout,interval=.5):
     deadline=time.monotonic()+timeout
     while True:
         im=qmp.shot(out,name)
@@ -59,7 +71,7 @@ def wait_screenshot(qmp,out,name,predicate,timeout):
             return im
         if time.monotonic()>=deadline:
             raise AssertionError(f"{name}: expected application pixels did not appear")
-        time.sleep(.5)
+        time.sleep(interval)
 
 
 # The desktop-dev profile is RGB565. These are the LCD-expanded colors
@@ -195,9 +207,14 @@ def verify_desktop_dev(qmp,out):
     t.command("vi /data/hello.c")
     time.sleep(2)
     qmp.shot(out,"x11-touch-editor-focused")
+    # Explicit indentation (not vi autoindent) makes persisted bytes exact.
+    t.command(":set noai")
     t.text("i"+C_SOURCE.rstrip("\n"))
     qmp.shot(out,"x11-touch-c-source-osk")
     t.text("\x1b:w\n")
+    t.panel(False)
+    # Display the beginning of the formatted program, not just its tail.
+    t.text("1G")
     t.panel(False)
     time.sleep(2)
     # Keep vi open on the saved C file while the other tile compiles.
@@ -237,43 +254,52 @@ def verify_desktop_dev(qmp,out):
     wait_screenshot(qmp,out,"x11-js-line",line_visible,30)
     close_tile(qmp,out,"x11-js-line-closed",box,2)
 
-    # Select Dino through the launcher, never via a guessed shell tile.
-    box=launch_menu(qmp,out,"x11-dino-launcher",2)
-    # The menu was white in only three rows; Dino clears the WHOLE
-    # client white and removes the black selected first row.
-    def dino_visible(im):
-        l,t,r,b=interior(box)
-        top=im.crop((l,t,r,t+(b-t)//5)).convert("RGB")
-        return (tile_at(im,box) is not None and light_window(im,box)
-                and sum(min(p)>220 for p in top.getdata())>top.width*top.height*.8)
-    dino=wait_screenshot(qmp,out,"x11-js-dino",dino_visible,30)
-    # Touch starts the game. Require a real content change, then an
-    # autonomous animation frame with NO further pen or keyboard event.
-    qmp.touch(*center(box),gap=.15,hold=.35)
-    running=wait_screenshot(qmp,out,"x11-js-dino-running",
-        lambda im:dino_visible(im) and changed_pixels(dino,im,box)>180,10)
-    wait_screenshot(qmp,out,"x11-js-dino-animated",
-        lambda im:dino_visible(im) and changed_pixels(running,im,box)>30,8)
-    close_tile(qmp,out,"x11-js-dino-closed",box,2)
-
-    # A fresh, explicitly focused F1 shell owns the HTTP command and
-    # redirection. The editor must never receive this command. When
-    # the browser closes, sync its persisted nonce and exit THAT shell.
-    terminal=open_terminal(qmp,out,"x11-web-terminal")
-    t.text("mqjs /apps/dp5x11/web.js >/data/web.txt;sync;exit")
+    # Run the HTTP viewer BEFORE Dino. Keep the original master shell
+    # (the proven compiler terminal) and editor alive; no fourth tile,
+    # extra pty or simultaneous fourth X11 application is necessary.
+    im,boxes=wait_tiles(qmp,out,"x11-web-before",2)
+    terminal=boxes[0][0]
+    focus_tile(qmp,out,"x11-web-terminal-focused",terminal)
+    t.text("mqjs /apps/dp5x11/web.js >/data/web.txt;sync")
     qmp.shot(out,"x11-web-command-osk")
     t.text("\n")
     t.panel(False)
-    im,boxes=wait_tiles(qmp,out,"x11-web-window-created",4,45)
+    im,boxes=wait_tiles(qmp,out,"x11-web-window-created",3,45)
     box=boxes[-1][0]
     def web_visible(im):
         if tile_at(im,box) is None or not light_window(im,box):return False
         pixels=list(im.crop(interior(box)).convert("RGB").getdata())
         return sum(b>180 and r<70 and g<70 for r,g,b in pixels)>25
     wait_screenshot(qmp,out,"x11-js-web",web_visible,45)
-    focus_tile(qmp,out,"x11-js-web-focused",box)
-    qmp.press("f4",2,hold=.4)
-    # Browser returns, shell runs sync and exit; both extra windows
-    # must disappear before the OSK quit step. No blind terminal taps.
-    wait_tiles(qmp,out,"x11-js-web-closed",2,30)
+    close_tile(qmp,out,"x11-js-web-closed",box,2)
+    # The original shell synchronizes the real HTTP nonce after the
+    # viewer returns. SD verification runs even if a later demo fails.
+    time.sleep(2)
+    print("DP5 JS HTTP VIEWER CLOSED; HOST SD PROOF REQUIRED",flush=True)
+
+    # Launch the game and check two active animation frames, excluding
+    # the cursor and score text. GAME OVER is never an accepted frame.
+    box=launch_menu(qmp,out,"x11-dino-launcher",2)
+    def dino_visible(im):
+        l,t,r,b=interior(box)
+        top=im.crop((l,t,r,t+(b-t)//5)).convert("RGB")
+        return (tile_at(im,box) is not None and light_window(im,box)
+                and sum(min(p)>220 for p in top.getdata())>top.width*top.height*.8)
+    dino=wait_screenshot(qmp,out,"x11-js-dino",dino_visible,30)
+    def dino_active(im):
+        l,t,r,b=interior(box)
+        pixels=im.crop((l,t,l+15,t+15)).convert("RGB").getdata()
+        return dino_visible(im) and sum(g>180 and r<70 and b<70 for r,g,b in pixels)>25
+    def track_changes(a,b):
+        l,t,r,z=interior(box)
+        diff=ImageChops.difference(a.crop((l,z-36,r,z-25)).convert("RGB"),
+                                   b.crop((l,z-36,r,z-25)).convert("RGB"))
+        return sum(p!=(0,0,0) for p in diff.getdata())
+    qmp.touch(*center(box),gap=.05,hold=.25)
+    running=wait_screenshot(qmp,out,"x11-js-dino-running",
+        lambda im:dino_active(im) and changed_pixels(dino,im,box)>180,10,interval=.1)
+    wait_screenshot(qmp,out,"x11-js-dino-animated",
+        lambda im:dino_active(im) and track_changes(running,im)>20,8,interval=.1)
+    close_tile(qmp,out,"x11-js-dino-closed",box,2)
+    print("DP5 JS DINO TOUCH AND ACTIVE ANIMATION PASS",flush=True)
     print("DP5 TOUCH C AND JS SESSION SENT; HOST SD PROOF REQUIRED",flush=True)

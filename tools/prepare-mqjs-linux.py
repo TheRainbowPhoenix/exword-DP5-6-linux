@@ -4,7 +4,7 @@ import pathlib,sys,re
 fork,engine,out=map(pathlib.Path,sys.argv[1:])
 sys.path.insert(0,str(fork/"tools"))
 import make_stdlib as m
-supported=set("dclear dtext drect dpixel dline dupdate getkeyevent pollevent keydown width height wait image_rgb565 dimage".split())
+supported=set("dclear dtext drect dpixel dline dupdate getkeyevent pollevent keydown width height wait ticks image_rgb565 dimage".split())
 m.GINT_PROPS="\n".join(line for line in m.GINT_PROPS.splitlines()
     if not (match:=re.search(r'JS_CFUNC_DEF\("([^"]+)"',line)) or match[1] in supported)
 m.GINT_PROPS += """
@@ -39,9 +39,8 @@ part=s[a:b]
 assert part.count("JS_IsPtr(val)")==2
 s=s[:a]+part.replace("JS_IsPtr(val)","(val & 0x80000000u)")+s[b:]
 (out/"mquickjs.c").write_text(s)
-d=(fork/"examples/DINO.JS").read_text()
-d=d.replace("g.DWIDTH","g.width()").replace("g.DHEIGHT","g.height()")
-d=d.replace("while(running){","while(running){\n  ground=g.height()-40;")
-d=d.replace("if(ev.type===g.KEYEV_DOWN){","if(ev.type===g.KEYEV_TOUCH_DOWN){if(state!==1)doStart=true;else doJump=true;}\n    if(ev.type===g.KEYEV_DOWN){")
-d=d.replace("EXE to start | EXIT quits","Tap to start | F4 quits")
-(out/"DINO.JS").write_text(d)
+# The DP5 windowed game uses the same upstream sprites and controls,
+# but a fixed-time simulation and small-window layout. Keep it as a
+# real JS source file so the host can execute it in regression tests.
+d=pathlib.Path(__file__).resolve().parents[1]/"graphics/ccomp/x11/dino.js"
+(out/"DINO.JS").write_bytes(d.read_bytes())

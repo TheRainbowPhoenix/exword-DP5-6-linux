@@ -46,6 +46,8 @@ jobs:
         run: python3 tools/test_exqlem_usbip_host.py -v
       - name: Validate screenshot-derived CATWM tile identity
         run: python3 tools/test_exqlem_desktop_tiles.py -v
+      - name: Validate Dino fixed-time simulation
+        run: node tools/test_dino_windowed.js graphics/ccomp/x11/dino.js
       - uses: actions/checkout@v4
         with:
           repository: TheRainbowPhoenix/tinyx-exword

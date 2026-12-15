@@ -37,7 +37,7 @@ jobs:
           cc -std=c99 -Wall -Wextra -Werror tools/test_dp5_sd_geometry.c -o /tmp/sd-geometry-test
           /tmp/sd-geometry-test
       - run: bash tools/build-ccomp-linux.sh --host-only build/ccomp-host
-      - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libx11-dev x11proto-dev python3-pil busybox libjpeg-turbo8 libslirp0
+      - run: sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::Retries=3 update && sudo apt-get install -y cmake ninja-build libx11-dev x11proto-dev python3-pil busybox libjpeg-turbo8 libslirp0
       - name: Execute the shipped init and startx supervisor checks with BusyBox
         run: python3 tools/test_exqlem_supervisor.py -v
       - name: Validate native low-memory USB CGI
@@ -163,7 +163,9 @@ jobs:
           persist-credentials: false
       - name: Install build and emulator dependencies
         run: |
-          sudo apt-get update
+          # Only Ubuntu packages are needed. Do not query unrelated runner
+          # vendor feeds (packages.microsoft.com returned HTTP 403 twice).
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::Retries=3 update
           sudo apt-get install -y --no-install-recommends \
             build-essential gawk texinfo help2man \
             bc bison flex rsync cpio unzip file wget patch perl \
@@ -447,7 +449,7 @@ jobs:
           path: build
       - name: Install emulator dependencies
         run: |
-          sudo apt-get update
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::Retries=3 update
           sudo apt-get install -y --no-install-recommends \
             python3-pil unzip libglib2.0-0t64 libslirp0 libjpeg-turbo8 \
             libgtk-3-0t64 libepoxy0 libpixman-1-0

@@ -306,6 +306,15 @@ def verify_usbnet(port, usbip, tools, out, start_telnet=None, desktop=None, stop
                         wait_desktop_http(run, prefix, webproc, payload)
                         print("DP5 DESKTOP HOST HTTP NONCE READY", flush=True)
                         desktop(live_ping)
+                        # Host self-readiness is NOT guest networking proof.
+                        # Require a successful HTTP request from the guest
+                        # address in addition to the persisted nonce check.
+                        log.flush()
+                        requests=(out/"js-http-host.log").read_text()
+                        assert any(line.startswith(GUEST_IP+" - - ") and
+                                   '"GET / HTTP/1.0" 200' in line
+                                   for line in requests.splitlines()), requests
+                        print("DP5 JS HTTP REQUEST FROM GUEST PASS",flush=True)
                     finally:
                         for pid in run("sudo","ip","netns","pids",ns).split():
                             run("sudo","kill","-TERM",pid)

@@ -129,11 +129,17 @@ def verify_desktop_dev(qmp,out):
     # Allow actual file-backed loading and repaint to finish, without
     # retrying the touch or accepting an unchanged launcher screenshot.
     def line_visible(im):
-        pixels=list(im.convert("RGB").crop((316,160,526,318)).getdata())
+        pixels=list(im.convert("RGB").getdata())
         return (sum(r>180 and g<70 and b<70 for r,g,b in pixels)>25 and
                 sum(g>180 and r<70 and b<70 for r,g,b in pixels)>25)
-    wait_screenshot(qmp,out,"x11-js-line",line_visible,30)
+    line=wait_screenshot(qmp,out,"x11-js-line",line_visible,30)
+    # Focus the actual colored application, not an assumed tile.
+    reds=[(x,y) for y in range(line.height) for x in range(line.width)
+          if (lambda p:p[0]>180 and p[1]<70 and p[2]<70)(line.getpixel((x,y)))]
+    xs,ys=zip(*reds)
+    qmp.touch((min(xs)+max(xs))//2,(min(ys)+max(ys))//2)
     qmp.press("f4",2,hold=.4)
+    wait_screenshot(qmp,out,"x11-js-line-closed",lambda im:not line_visible(im),15)
     qmp.touch(120,80)
     t.command("mqjs /apps/dp5x11/dino.js")
     time.sleep(3)
@@ -148,7 +154,7 @@ def verify_desktop_dev(qmp,out):
     # The viewer draws its blue title only after net.get and print succeed.
     # Host persistence separately proves the precise randomized HTTP body.
     def web_visible(im):
-        pixels=list(im.convert("RGB").crop((316,160,526,318)).getdata())
+        pixels=list(im.convert("RGB").getdata())
         return (sum(b>180 and r<70 and g<70 for r,g,b in pixels)>25 and
                 sum(min(r,g,b)>220 for r,g,b in pixels)>1000)
     wait_screenshot(qmp,out,"x11-js-web",web_visible,45)

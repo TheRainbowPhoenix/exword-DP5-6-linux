@@ -49,7 +49,7 @@ c.write_text(s)
 c=p/"catwm.c"
 s=c.read_text()
 # The inline geometry probe uses strcmp; do not rely on transitive headers.
-s='#include <string.h>\n'+s
+s='#include <string.h>\n#include <X11/Xproto.h>\n'+s
 a=s.index("unsigned long getcolor(const char* color) {")
 b=s.index("\n}",a)+2
 s=s[:a]+'''unsigned long getcolor(const char* color) {
@@ -76,6 +76,30 @@ s=s.replace("keys[i].function(keys[i].arg);\n        }\n    }\n}", "keys[i].func
 needle="XSelectInput(dis,root,SubstructureNotifyMask|SubstructureRedirectMask);"
 assert needle in s
 s=s.replace(needle,needle+'\n    XSync(dis,False);\n    puts("CATWM READY"); fflush(stdout);')
+# X11 requests are asynchronous: launcher exit can invalidate a Window
+# between a queued ConfigureWindow and its execution. Retain the WM
+# connection for expected stale-window errors; other errors stay fatal.
+needle="int main(int argc, char **argv) {"
+assert s.count(needle)==1
+s=s.replace(needle,'''static int (*dp5_previous_error)(Display *, XErrorEvent *);
+static int dp5_wm_error(Display *d, XErrorEvent *e) {
+    if ((e->error_code == BadWindow &&
+         (e->request_code == X_ConfigureWindow ||
+          e->request_code == X_ChangeWindowAttributes ||
+          e->request_code == X_MapWindow ||
+          e->request_code == X_SetInputFocus ||
+          e->request_code == X_SendEvent)) ||
+        (e->error_code == BadMatch && e->request_code == X_SetInputFocus)) {
+        fprintf(stderr,"CATWM stale window %lx request %u\\n",
+                e->resourceid,e->request_code);
+        return 0;
+    }
+    return dp5_previous_error(d,e);
+}
+'''+needle)
+needle='    // Setup env'
+assert s.count(needle)==1
+s=s.replace(needle,'    dp5_previous_error = XSetErrorHandler(dp5_wm_error);\n'+needle)
 # Touch follows the actual X pointer into the managed window. Do not
 # consume client button events; st/JS still receive real press/release.
 s=s.replace("static void keypress(XEvent *e);","static void keypress(XEvent *e);\nstatic void dp5_enter(XEvent *e);")

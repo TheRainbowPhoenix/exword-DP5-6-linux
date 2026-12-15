@@ -45,7 +45,7 @@ int main(void)
             if(chosen && access("/bin/mqjs",X_OK)) {selected=chosen;redraw=1;}
             else {
                 if(font)XFreeFont(d,font);
-                XFreeGC(d,gc);XDestroyWindow(d,win);XCloseDisplay(d);
+                XFreeGC(d,gc);XDestroyWindow(d,win);XSync(d,False);XCloseDisplay(d);
                 if(entries[chosen].arg)execlp(entries[chosen].program,entries[chosen].program,entries[chosen].arg,(char *)0);
                 else execlp(entries[chosen].program,entries[chosen].program,(char *)0);
                 perror("launcher");return 1;

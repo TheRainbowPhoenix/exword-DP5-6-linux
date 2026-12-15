@@ -5,7 +5,8 @@ from pathlib import Path
 from PIL import Image, ImageChops
 
 out=Path(sys.argv[1]).resolve()
-env=dict(os.environ,DISPLAY=":77",XAUTHORITY="/dev/null",SHELL="/bin/sh",TERM="vt100")
+env=dict(os.environ,DISPLAY=":77",XAUTHORITY="/dev/null",SHELL="/bin/sh",TERM="vt100",
+         PATH=str(out)+os.pathsep+os.environ.get("PATH",""))
 inline=out/"inline-geometry.txt"
 if os.environ.get("CCOMP_X11_RGB332") == "1":
     inline.unlink(missing_ok=True)
@@ -86,6 +87,20 @@ try:
     keys(b"\x1dZZ")              # normal-mode save/exit
     wait_for(lambda:target.read_text()=="cc proofDP5 vi demo\n")
     snapshot("x11-vi-saved.png")
+    # Exercise F3 -> launcher -> replacement terminal -> F4. The WM
+    # must survive the old window's asynchronous DestroyNotify.
+    before=snapshot("x11-before-launcher.png")
+    keys(b"\x1bOR")
+    wait_for(lambda:ImageChops.difference(before,snapshot("x11-host-launcher.png")).getbbox())
+    keys(b"\r")
+    time.sleep(1)
+    assert wm.poll() is None, "CATWM died during launcher replacement"
+    snapshot("x11-host-launched-terminal.png")
+    keys(b"\x1bOS")
+    wait_for(probe)
+    assert wm.poll() is None, "CATWM died during window closure"
+    snapshot("x11-host-launcher-closed.png")
+    print("CCOMP CATWM LAUNCHER REPLACEMENT AND F4 PASS",flush=True)
     keys(b"\x1d\x1b[C\r")       # QUIT
     assert server.wait(timeout=10)==0
     (out/"host-verified.json").write_text(json.dumps({

@@ -182,7 +182,11 @@ int main(int argc,char **argv)
     if(!rc&&JS_IsException(JS_SetPropertyStr(ctx,JS_GetGlobalObject(ctx),"scriptArgs",*arr)))rc=1;
     JS_PopGCRef(ctx,&ref);
     if(!rc&&JS_IsException(JS_Eval(ctx,source,n,argv[1],0)))rc=1;
-    if(rc)fprintf(stderr,"MicroQuickJS script failed\n");
+    if(rc){
+        fprintf(stderr,"MicroQuickJS script failed: ");
+        JS_PrintValueF(ctx,JS_GetException(ctx),JS_DUMP_LONG);
+        fputc('\n',stderr);
+    }
     JS_FreeContext(ctx);free(mem);free(source);
     for(unsigned i=0;i<nsprites;i++)XFreePixmap(d,sprites[i].p);
     if(font)XFreeFont(d,font);XFreeGC(d,gc);XCloseDisplay(d);return rc;

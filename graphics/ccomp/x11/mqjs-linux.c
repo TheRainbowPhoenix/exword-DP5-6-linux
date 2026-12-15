@@ -20,7 +20,7 @@ static Display *d;
 static Window win;
 static GC gc;
 static Atom wm_delete;
-static int w=240,h=200,closing,pen;
+static int w=240,h=200,closing,pen,redraw_needed=1;
 static unsigned char held[256];
 static struct {Pixmap p;int w,h;} sprites[24];
 static unsigned nsprites, sprite_bytes;
@@ -53,7 +53,15 @@ FN(dline){int v[5];if(args(ctx,argc,argv,v,5))return bad(ctx);for(int i=0;i<4;i+
 FN(dpixel){int v[3];if(args(ctx,argc,argv,v,3))return bad(ctx);color(v[2]);XDrawPoint(d,win,gc,v[0],v[1]);return JS_UNDEFINED;}
 FN(drect){int v[5];if(args(ctx,argc,argv,v,5))return bad(ctx);for(int i=0;i<4;i++)if(v[i]<-4096||v[i]>4096)return bad(ctx);if(v[2]>=v[0]&&v[3]>=v[1]){color(v[4]);XFillRectangle(d,win,gc,v[0],v[1],v[2]-v[0]+1,v[3]-v[1]+1);}return JS_UNDEFINED;}
 FN(dtext){int v[3];if(argc<4||args(ctx,argc,argv,v,3))return bad(ctx);JSCStringBuf buf;size_t len;const char *s=JS_ToCStringLen(ctx,&len,argv[3],&buf);if(!s)return JS_EXCEPTION;color(v[2]);XDrawString(d,win,gc,v[0],v[1]+9,s,len>512?512:(int)len);return JS_UNDEFINED;}
-FN(dupdate){XFlush(d);return JS_UNDEFINED;}
+/* Round trip provides bounded frame backpressure instead of building
+ * unbounded queues while other clients are waiting for service. */
+FN(dupdate){XSync(d,False);return JS_UNDEFINED;}
+FN(redraw){int changed=redraw_needed;redraw_needed=0;return JS_NewBool(changed);}
+FN(walltime){
+    time_t now=time(NULL);struct tm tm;
+    if(now==(time_t)-1||!gmtime_r(&now,&tm))return JS_ThrowTypeError(ctx,"guest clock unavailable");
+    return JS_NewInt32(ctx,tm.tm_hour*3600+tm.tm_min*60+tm.tm_sec);
+}
 FN(width){return JS_NewInt32(ctx,w);}
 FN(height){return JS_NewInt32(ctx,h);}
 FN(ticks){
@@ -80,9 +88,10 @@ static JSValue getevent(JSContext *ctx,int ms)
     XFlush(d);
     if(!closing&&!XPending(d)&&ms){struct pollfd p={ConnectionNumber(d),POLLIN,0};poll(&p,1,ms);}
     if(closing)return event_obj(ctx,0,0,0,0);
-    while(XPending(d)){
+    for(int count=0;count<64&&XPending(d);count++){
         XEvent e;XNextEvent(d,&e);
-        if(e.type==ConfigureNotify){w=e.xconfigure.width;h=e.xconfigure.height;continue;}
+        if(e.type==Expose){redraw_needed=1;continue;}
+        if(e.type==ConfigureNotify){w=e.xconfigure.width;h=e.xconfigure.height;redraw_needed=1;continue;}
         if(e.type==ClientMessage&&(Atom)e.xclient.data.l[0]==wm_delete){closing=1;return event_obj(ctx,1,116,0,0);}
         if(e.type==DestroyNotify){closing=1;return event_obj(ctx,1,116,0,0);}
         if(e.type==KeyPress||e.type==KeyRelease){int k=mapkey(XLookupKeysym(&e.xkey,0));if(k){held[k]=e.type==KeyPress;return event_obj(ctx,held[k]?1:2,k,0,0);}}
@@ -173,7 +182,7 @@ int main(int argc,char **argv)
     int s=DefaultScreen(d);win=XCreateSimpleWindow(d,RootWindow(d,s),0,0,w,h,0,0,WhitePixel(d,s));
     XStoreName(d,win,"MicroQuickJS");wm_delete=XInternAtom(d,"WM_DELETE_WINDOW",False);XSetWMProtocols(d,win,&wm_delete,1);
     XSelectInput(d,win,ExposureMask|StructureNotifyMask|KeyPressMask|KeyReleaseMask|ButtonPressMask|ButtonReleaseMask|PointerMotionMask);
-    gc=XCreateGC(d,win,0,NULL);XFontStruct *font=XLoadQueryFont(d,"fixed");if(font)XSetFont(d,gc,font->fid);
+    gc=XCreateGC(d,win,0,NULL);XSetGraphicsExposures(d,gc,False);XFontStruct *font=XLoadQueryFont(d,"fixed");if(font)XSetFont(d,gc,font->fid);
     XMapWindow(d,win);XFlush(d);
     JSContext *ctx=JS_NewContext(mem,160*1024,&js_stdlib);if(!ctx)return 2;
     JS_SetLogFunc(ctx,logfn);

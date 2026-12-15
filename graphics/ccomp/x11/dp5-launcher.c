@@ -11,7 +11,9 @@ static const struct {const char *name,*program,*arg;} entries[]={
     {"JS line","mqjs","/apps/dp5x11/line.js"},
     {"Dino run","mqjs","/apps/dp5x11/dino.js"},
     {"Text web","mqjs","/apps/dp5x11/web.js"},
+    {"Analog clock","mqjs","/apps/dp5x11/clock.js"},
 };
+enum { ENTRY_COUNT=sizeof entries/sizeof entries[0] };
 int main(void)
 {
     Display *d=XOpenDisplay(NULL);
@@ -36,12 +38,12 @@ int main(void)
         if(e.type==KeyPress){
             KeySym k=XLookupKeysym(&e.xkey,0);
             if(k==XK_Escape)break;
-            if(k==XK_Up){selected=(selected+3)%4;redraw=1;}
-            if(k==XK_Down){selected=(selected+1)%4;redraw=1;}
+            if(k==XK_Up){selected=(selected+ENTRY_COUNT-1)%ENTRY_COUNT;redraw=1;}
+            if(k==XK_Down){selected=(selected+1)%ENTRY_COUNT;redraw=1;}
             if(k==XK_Return)chosen=selected;
         }
-        if(e.type==ButtonPress&&e.xbutton.y>=0&&e.xbutton.y<h)chosen=e.xbutton.y*4/h;
-        if(chosen>=0&&chosen<4){
+        if(e.type==ButtonPress&&e.xbutton.y>=0&&e.xbutton.y<h)chosen=e.xbutton.y*ENTRY_COUNT/h;
+        if(chosen>=0&&chosen<ENTRY_COUNT){
             if(chosen && access("/bin/mqjs",X_OK)) {selected=chosen;redraw=1;}
             else {
                 if(font)XFreeFont(d,font);
@@ -52,8 +54,8 @@ int main(void)
             }
         }
         if(redraw){
-            for(int i=0;i<4;i++){
-                int y=i*h/4,hh=(i+1)*h/4-y;
+            for(int i=0;i<ENTRY_COUNT;i++){
+                int y=i*h/ENTRY_COUNT,hh=(i+1)*h/ENTRY_COUNT-y;
                 XSetForeground(d,gc,i==selected?BlackPixel(d,s):WhitePixel(d,s));
                 XFillRectangle(d,win,gc,0,y,w,hh);
                 XSetForeground(d,gc,i==selected?WhitePixel(d,s):BlackPixel(d,s));

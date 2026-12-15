@@ -88,5 +88,6 @@ while(running){
   }
   // Redraw a stopped game too, so exposure after overlapping windows
   // is repaired even with the legacy API's non-expose event interface.
-  if(dirty||state!==1){draw(w,h,ground,ducking);dirty=false;}
+  if(typeof g.redraw==="function"?g.redraw():state!==1)dirty=true;
+  if(dirty){draw(w,h,ground,ducking);dirty=false;}
 }

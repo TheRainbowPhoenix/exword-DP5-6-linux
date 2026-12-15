@@ -23,6 +23,7 @@
 #define MAX_CLIENTS 5
 #define OSK_Y 216
 #define IO_SIZE 512
+#define PRESENT_INTERVAL_MS 33
 #define CHECK(call) do { if ((call)!=TINYX_OK) goto fail; } while (0)
 static tinyx_server *server;
 static tinyx_framebuffer_info fb;
@@ -412,6 +413,7 @@ int main(int argc,char **argv)
     int stdin_open=1, touch_open=!headless, touch_error=0;
     uint32_t last_touch=0;
     int touch_probed=0;
+    uint32_t last_present=now_ms(NULL)-PRESENT_INTERVAL_MS;
     while(!stopped){
         struct pollfd f[2+MAX_CLIENTS]={{listen_fd,POLLIN,0},{stdin_open?0:-1,POLLIN,0}};
         int timeout=step.immediate_work?0:step.next_timeout_ms==TINYX_NO_TIMEOUT?-1:
@@ -424,6 +426,13 @@ int main(int argc,char **argv)
             if(p->out_len||tinyx_client_receive_pending(p->client))f[i+2].events|=POLLOUT;
         }
         if(touch_open&&(timeout<0||timeout>30))timeout=30;
+        /* Coalesce LCD damage between dispatch rounds. All TinyX
+         * damage stays queued until the next present; never discard a
+         * client's update. The LCD DMA must not monopolize each round. */
+        uint32_t elapsed=now_ms(NULL)-last_present;
+        int until_present=elapsed>=PRESENT_INTERVAL_MS?0:PRESENT_INTERVAL_MS-elapsed;
+        if(!until_present)until_present=PRESENT_INTERVAL_MS;
+        if(timeout<0||timeout>until_present)timeout=until_present;
         stage="poll";
         if(poll(f,2+MAX_CLIENTS,timeout)<0&&errno!=EINTR)goto fail;
         if(f[0].revents&POLLIN)accept_peer();
@@ -448,7 +457,10 @@ int main(int argc,char **argv)
         stage="TinyX step";
         CHECK(tinyx_server_step(server,128,&step));
         stage="Azur repaint";
-        if(repaint())goto fail;
+        if((uint32_t)(now_ms(NULL)-last_present)>=PRESENT_INTERVAL_MS){
+            last_present=now_ms(NULL);
+            if(repaint())goto fail;
+        }
     }
     rc=0;
 fail:

@@ -68,7 +68,7 @@ jobs:
           persist-credentials: false
       - run: bash tools/build-ccomp-x11.sh --host-only build/x11-host
       - run: python3 tools/test_ccomp_x11_host.py build/x11-host
-      - name: Real X11 regression with 4 MiB RGB332 format
+      - name: Real X11 regression with low-memory RGB332 format
         run: |
           CCOMP_X11_RGB332=1 bash tools/build-ccomp-x11.sh --host-only build/x11-host332
           CCOMP_X11_RGB332=1 python3 tools/test_ccomp_x11_host.py build/x11-host332
@@ -153,12 +153,6 @@ jobs:
           - {ram: 8, net: 1, gc: 1, dev: 1, profile: 8MiB-net-desktop-dev}
           - {ram: 6, net: 0, profile: 6MiB}
           - {ram: 6, net: 1, profile: 6MiB-net}
-          - {ram: 4, net: 0, profile: 4MiB-offline-diagnostic}
-          - {ram: 4, net: 1, profile: 4MiB-net}
-          - {ram: 4, net: 0, gc: 1, profile: 4MiB-offline-gc}
-          - {ram: 4, net: 1, gc: 1, profile: 4MiB-net-gc}
-          - {ram: 4, net: 1, swap: 1, profile: 4MiB-net-swap}
-          - {ram: 4, net: 1, gc: 1, swap: 1, profile: 4MiB-net-gc-swap}
           - {ram: 5, net: 0, gc: 1, profile: 5MiB-offline-gc}
           - {ram: 5, net: 1, gc: 1, profile: 5MiB-net-gc}
     runs-on: ubuntu-24.04

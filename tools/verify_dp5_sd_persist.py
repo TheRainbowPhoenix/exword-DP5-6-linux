@@ -61,6 +61,18 @@ def verify(original, written, swap=False, dev=False, js_expected=None):
                 assert expected.startswith(b"DP5-JS-")
                 assert extract(written,data_start,"WEB.TXT",tmp/"web.txt").strip()==expected
                 print("DP5 JS NATIVE HTTP NONCE PASS")
+                multi=js_expected.with_name("multi-http-expected.txt").read_bytes().strip()
+                assert multi.startswith(b"DP5-MULTI-")
+                evidence=json.loads(js_expected.with_name("x11-multitask.json").read_text())
+                records=extract(written,data_start,"NETLOOP.TXT",tmp/"netloop.txt").splitlines()
+                seqs=[]
+                for record in records:
+                    seq,body=record.split(b" ",1)
+                    assert body==multi, record
+                    seqs.append(int(seq))
+                assert seqs==sorted(set(seqs)), seqs
+                assert len(set(seqs)&set(evidence["guest_http_sequences"]))>=2, evidence
+                print("DP5 MULTITASK CLOCK DINO BUSYBOX HTTP PERSISTENCE PASS")
     return {"data_partition_lba":data_start, "proof_bytes":8192,
             "application_sha256":hashes, "persistent_file_verified":True,
             "swap_partition_allowed":swap}

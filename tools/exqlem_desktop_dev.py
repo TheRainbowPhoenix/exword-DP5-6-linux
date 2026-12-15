@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Real QMP pen input through the DP5 I2C converter; no guest text injection."""
-import time
+import time,json
 from PIL import ImageChops
 
 PAGES = ("1234567890.,/-\\:;?=+!@#$%^&*()",
@@ -167,7 +167,7 @@ def launch_menu(qmp,out,name,row,count=2):
         crop=im.crop((l,t,r,b)).convert("RGB")
         return sum(min(p)>220 for p in crop.getdata())>crop.width*crop.height//2
     wait_screenshot(qmp,out,name,menu_visible,15)
-    qmp.touch((l+r)//2,t+(2*row+1)*(b-t)//8,gap=2,hold=.45)
+    qmp.touch((l+r)//2,t+(2*row+1)*(b-t)//10,gap=2,hold=.45)
     return box
 
 
@@ -277,15 +277,36 @@ def verify_desktop_dev(qmp,out):
     time.sleep(2)
     print("DP5 JS HTTP VIEWER CLOSED; HOST SD PROOF REQUIRED",flush=True)
 
-    # Launch the game and check two active animation frames, excluding
-    # the cursor and score text. GAME OVER is never an accepted frame.
-    box=launch_menu(qmp,out,"x11-dino-launcher",2)
+    # Close the already-saved editor politely, freeing its pty/heap.
+    # Retain exactly one terminal and two independently launched mqjs
+    # processes, plus the WM. No extra X connections to sample pixels.
+    im,boxes=wait_tiles(qmp,out,"x11-multi-before",2)
+    focus_tile(qmp,out,"x11-multi-editor-focused",boxes[-1][0])
+    t.command(":q")
+    t.command("exit")
+    im,boxes=wait_tiles(qmp,out,"x11-multi-shell",1)
+    focus_tile(qmp,out,"x11-multi-shell-focused",boxes[0][0])
+    t.command("sh /apps/dp5x11/netloop.sh")
+    time.sleep(2)
+
+    # F3 launches a real JS clock process and then a second JS game.
+    clock=launch_menu(qmp,out,"x11-clock-launcher",4,count=1)
+    def clock_red(im,box):
+        crop=im.crop(interior(box)).convert("RGB")
+        return bytes(int(r>180 and g<70 and b<70) for r,g,b in crop.getdata())
+    wait_screenshot(qmp,out,"x11-clock-running",
+        lambda im:tile_at(im,clock) is not None and sum(clock_red(im,clock))>8,30)
+    box=launch_menu(qmp,out,"x11-dino-launcher",2,count=2)
     def dino_visible(im):
         l,t,r,b=interior(box)
         top=im.crop((l,t,r,t+(b-t)//5)).convert("RGB")
         return (tile_at(im,box) is not None and light_window(im,box)
                 and sum(min(p)>220 for p in top.getdata())>top.width*top.height*.8)
     dino=wait_screenshot(qmp,out,"x11-js-dino",dino_visible,30)
+    # Clock is retiled when the third client maps; record current bounds.
+    boxes=tiles(dino)
+    assert len(boxes)==3
+    terminal,clock,box=[b for b,_ in boxes]
     def dino_active(im):
         l,t,r,b=interior(box)
         pixels=im.crop((l,t,l+15,t+15)).convert("RGB").getdata()
@@ -298,8 +319,42 @@ def verify_desktop_dev(qmp,out):
     qmp.touch(*center(box),gap=.05,hold=.25)
     running=wait_screenshot(qmp,out,"x11-js-dino-running",
         lambda im:dino_active(im) and changed_pixels(dino,im,box)>180,10,interval=.1)
-    wait_screenshot(qmp,out,"x11-js-dino-animated",
-        lambda im:dino_active(im) and track_changes(running,im)>20,8,interval=.1)
+    # Simultaneous screenshot proof: TWO intervals of forward progress
+    # with no input events or focus changes in between. Each interval
+    # requires a rotated red clock hand, moving Dino track, and terminal
+    # text repaint. Host separately verifies matching HTTP transactions.
+    def sample(name):
+        im=qmp.shot(out,name)
+        stamp=time.time()
+        return im,stamp
+    base,begin=sample("x11-multitask-00")
+    assert dino_active(base) and len(tiles(base))==3
+    intervals=[]
+    previous,stamp=base,begin
+    for i in (1,2):
+        deadline=time.monotonic()+8
+        while True:
+            time.sleep(.15)
+            im,end=sample(f"x11-multitask-{i:02d}")
+            a,b=clock_red(previous,clock),clock_red(im,clock)
+            changes={"clock_hand":sum(x!=y for x,y in zip(a,b)),
+                     "dino_ground":track_changes(previous,im),
+                     "terminal":changed_pixels(previous,im,terminal)}
+            if (len(tiles(im))==3 and dino_active(im) and sum(b)>8
+                and changes["clock_hand"]>8 and changes["dino_ground"]>20
+                and changes["terminal"]>60 and end-stamp>=.2):
+                intervals.append({"start":stamp,"end":end,"changed_pixels":changes})
+                previous,stamp=im,end
+                break
+            if time.monotonic()>=deadline:
+                raise AssertionError(f"simultaneous window progress missing: {changes}, active={dino_active(im)}")
+    (out/"x11-multitask.json").write_text(json.dumps({
+        "tiles":{"terminal":terminal,"clock":clock,"dino":box},
+        "intervals":intervals,"input_between_samples":False},indent=2))
+    qmp.shot(out,"x11-js-dino-animated")
+    print("DP5 X11 MULTITASK CLOCK DINO TERMINAL PIXEL PROGRESS PASS",flush=True)
     close_tile(qmp,out,"x11-js-dino-closed",box,2)
-    print("DP5 JS DINO TOUCH AND ACTIVE ANIMATION PASS",flush=True)
+    im,boxes=wait_tiles(qmp,out,"x11-clock-retiled",2)
+    close_tile(qmp,out,"x11-clock-closed",boxes[-1][0],1)
+    # Leave the live network terminal until the normal OSK quit step.
     print("DP5 TOUCH C AND JS SESSION SENT; HOST SD PROOF REQUIRED",flush=True)

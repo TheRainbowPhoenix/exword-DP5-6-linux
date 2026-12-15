@@ -213,6 +213,8 @@ do_kernel() {
                     install -m 0644 "$OUT/mqjs/DINO.JS" "$OUT/storage/DP5X11/DINO.JS"
                     install -m 0644 "$TOP/graphics/ccomp/x11/line.js" "$OUT/storage/DP5X11/LINE.JS"
                     install -m 0644 "$TOP/graphics/ccomp/x11/web.js" "$OUT/storage/DP5X11/WEB.JS"
+                    install -m 0644 "$TOP/graphics/ccomp/x11/clock.js" "$OUT/storage/DP5X11/CLOCK.JS"
+                    install -m 0644 "$TOP/graphics/ccomp/x11/netloop.sh" "$OUT/storage/DP5X11/NETLOOP.SH"
                 fi
                 (cd "$OUT/storage/DP5X11" && sha256sum *.BIN > SHA256.TXT)
                 if [ -d "$X11_OUT/licenses" ]; then

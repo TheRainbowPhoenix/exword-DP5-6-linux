@@ -7,6 +7,11 @@ import make_stdlib as m
 supported=set("dclear dtext drect dpixel dline dupdate getkeyevent pollevent keydown width height wait ticks image_rgb565 dimage".split())
 m.GINT_PROPS="\n".join(line for line in m.GINT_PROPS.splitlines()
     if not (match:=re.search(r'JS_CFUNC_DEF\("([^"]+)"',line)) or match[1] in supported)
+needle="    JS_PROP_END,\n};\nstatic const JSClassDef exword_gint_obj"
+assert m.GINT_PROPS.count(needle)==1
+m.GINT_PROPS=m.GINT_PROPS.replace(needle,
+    '    JS_CFUNC_DEF("redraw", 0, js_gint_redraw),\n'
+    '    JS_CFUNC_DEF("walltime", 0, js_gint_walltime),\n'+needle)
 m.GINT_PROPS += """
 static const JSPropDef linux_net_props[] = {
     JS_CFUNC_DEF("get", 1, js_net_get),

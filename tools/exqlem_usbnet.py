@@ -297,9 +297,12 @@ def verify_usbnet(port, usbip, tools, out, start_telnet=None, desktop=None, stop
                 payload="DP5-JS-"+secrets.token_hex(8)+"\n"
                 (webroot/"index.html").write_text(payload)
                 (out/"js-http-expected.txt").write_text(payload)
+                multi="DP5-MULTI-"+secrets.token_hex(6)+"\n"
+                (webroot/"multi.txt").write_text(multi)
+                (out/"multi-http-expected.txt").write_text(multi)
                 with (out/"js-http-host.log").open("w") as log:
-                    webproc=subprocess.Popen([*prefix,sys.executable,"-u","-m","http.server","8081",
-                        "--bind",HOST_IP,"--directory",str(webroot.resolve())],
+                    webproc=subprocess.Popen([*prefix,sys.executable,"-u",str(Path(__file__).with_name("exqlem_desktop_http.py").resolve()),
+                        HOST_IP,"8081",str(webroot.resolve())],
                         stdout=log,stderr=subprocess.STDOUT)
                     try:
                         run(*prefix, "ip", "route", "get", HOST_IP)
@@ -315,6 +318,22 @@ def verify_usbnet(port, usbip, tools, out, start_telnet=None, desktop=None, stop
                                    '"GET / HTTP/1.0" 200' in line
                                    for line in requests.splitlines()), requests
                         print("DP5 JS HTTP REQUEST FROM GUEST PASS",flush=True)
+                        # Match the guest-origin network traffic to the
+                        # exact same host-time interval as the LCD proof.
+                        import re
+                        evidence=json.loads((out/"x11-multitask.json").read_text())
+                        hits=[]
+                        for entry in requests.splitlines():
+                            match=re.fullmatch(r'DP5 HTTP ([0-9.]+) '+re.escape(GUEST_IP)+r' GET /multi\.txt\?seq=(\d+) 200',entry)
+                            if match:
+                                hits.append((float(match[1]),int(match[2])))
+                        intervals=evidence["intervals"]
+                        assert len(intervals)==2
+                        seqs={seq for when,seq in hits if intervals[0]["start"]<=when<=intervals[-1]["end"]}
+                        assert len(seqs)>=2, ("missing concurrent guest HTTP requests",intervals,hits)
+                        evidence["guest_http_sequences"]=sorted(seqs)
+                        (out/"x11-multitask.json").write_text(json.dumps(evidence,indent=2))
+                        print("DP5 CONCURRENT GUEST HTTP REQUESTS PASS",sorted(seqs),flush=True)
                     finally:
                         for pid in run("sudo","ip","netns","pids",ns).split():
                             run("sudo","kill","-TERM",pid)

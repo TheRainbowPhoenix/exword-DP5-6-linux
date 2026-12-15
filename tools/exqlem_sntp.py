@@ -40,6 +40,10 @@ def host_sntp(prefix, out):
 def verify_sntp_desktop(qmp,out):
     t=TouchTyper(qmp)
     im,boxes=wait_tiles(qmp,out,"sntp-desktop",2)
+    # CATWM focuses on EnterNotify, not a click in a window that already
+    # contains the pointer. Move to the other shell first if needed.
+    if not boxes[0][1]:
+        focus_tile(qmp,out,"sntp-other-shell",boxes[1][0])
     focus_tile(qmp,out,"sntp-shell",boxes[0][0])
     t.command("sddata")
     time.sleep(2)
@@ -51,14 +55,19 @@ def verify_sntp_desktop(qmp,out):
     qmp.shot(out,"sntp-command")
     frames=out/"sntp-frames"
     frames.mkdir(exist_ok=True)
-    t.text("\n")
-    t.panel(False)
     start=time.monotonic()
     stamps=[]
-    for i in range(60):
+    for i in range(5):
         qmp.shot(frames,f"frame-{i:03d}")
         stamps.append(time.monotonic()-start)
-        time.sleep(max(0,start+(i+1)*.2-time.monotonic()))
+        time.sleep(.2)
+    t.text("\n")
+    t.panel(False)
+    resumed=time.monotonic()
+    for i in range(5,90):
+        qmp.shot(frames,f"frame-{i:03d}")
+        stamps.append(time.monotonic()-start)
+        time.sleep(max(0,resumed+(i-4)*.2-time.monotonic()))
     (out/"sntp-frame-times.json").write_text(json.dumps(stamps))
     qmp.shot(out,"sntp-after")
     # Final persisted time evidence is checked outside the emulator.

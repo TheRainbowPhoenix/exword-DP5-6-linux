@@ -24,30 +24,44 @@ function reset(){
 function collision(ax,ay,aw,ah,bx,by,bw,bh){
   return ax<bx+bw&&ax+aw>bx&&ay<by+bh&&ay+ah>by;
 }
-function draw(w,h,ground,ducking){
-  g.dclear(WHITE);
-  g.dline(0,ground,w-1,ground,BLACK);
+// Preserve the static playfield; only erase old sprite bounds, then
+// redraw sprites, track and changed score. Full clear only on exposure,
+// resize, or state transition; no full-window backing pixmap.
+var paintedState=-1,paintedW=0,paintedH=0,paintedScore=-1;
+var oldY=0,oldHeight=0,oldObstacles=[];
+function draw(w,h,ground,ducking,exposed){
+  var full=exposed||state!==paintedState||w!==paintedW||h!==paintedH;
+  if(full){g.dclear(WHITE);g.dline(0,ground,w-1,ground,BLACK);}
+  else if(state===1){
+    if(oldHeight)g.drect(25,oldY,46,oldY+oldHeight-1,WHITE);
+    for(var k=0;k<oldObstacles.length;k++)
+      g.drect(oldObstacles[k],ground-14,oldObstacles[k]+9,ground-1,WHITE);
+    g.drect(0,ground+7,w-1,ground+7,WHITE);
+  }
   if(state===0){
     g.dtext(Math.max(4,(w-48)/2|0),Math.max(14,(h/2|0)-18),BLACK,"DINO RUN");
     g.dtext(Math.max(4,(w-102)/2|0),Math.max(26,h/2|0),BLACK,"Tap to start");
   }else{
     if(state===1){
-      // A real running-state indicator and animated ground, both within
-      // the client. The host checks motion here, away from the cursor.
       g.drect(4,4,11,11,g.C_GREEN);
       for(var x=-(frame*3%24);x<w;x+=24)
         g.dline(x,ground+7,x+8,ground+7,BLACK);
     }
-    if(ducking&&!jumping)g.dimage(25,ground-16,duck);
-    else g.dimage(25,ground-18+py,run[(frame/5|0)%2]);
+    var crouch=ducking&&!jumping;
+    oldHeight=crouch?16:18;oldY=ground-oldHeight+(crouch?0:py);
+    g.dimage(25,oldY,crouch?duck:run[(frame/5|0)%2]);
     for(var j=0;j<obstacles.length;j++)g.dimage(obstacles[j],ground-14,cactus);
-    g.dtext(16,4,BLACK,"Score: "+score);
+    if(full||score!==paintedScore){
+      g.drect(16,4,w-1,16,WHITE);
+      g.dtext(16,4,BLACK,"Score: "+score);
+    }
   }
   if(state===2){
     g.dtext(Math.max(4,(w-54)/2|0),Math.max(20,(h/2|0)-12),BLACK,"GAME OVER");
     g.dtext(4,Math.max(32,(h/2|0)+5),BLACK,"Tap to restart");
   }
   g.dupdate();
+  oldObstacles=obstacles;paintedState=state;paintedW=w;paintedH=h;paintedScore=score;
 }
 while(running){
   var ev=g.getkeyevent(30),doJump=false,doStart=false;
@@ -88,6 +102,7 @@ while(running){
   }
   // Redraw a stopped game too, so exposure after overlapping windows
   // is repaired even with the legacy API's non-expose event interface.
-  if(typeof g.redraw==="function"?g.redraw():state!==1)dirty=true;
-  if(dirty){draw(w,h,ground,ducking);dirty=false;}
+  var exposed=typeof g.redraw==="function"?g.redraw():state!==1;
+  if(exposed)dirty=true;
+  if(dirty){draw(w,h,ground,ducking,exposed);dirty=false;}
 }

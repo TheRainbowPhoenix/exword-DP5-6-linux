@@ -68,7 +68,13 @@ if [ "$DP5_KERNEL_GC" = 1 ] || [ "$DP5_SWAP" = 1 ]; then
     [ "$BOARD" = dp5 ] && [ "${DP5_X11_STORAGE:-0}" = 1 ] || {
         echo "GC and swap experiments require DP5 storage X11" >&2; exit 2;
     }
-    case "${DP5_X11_RAM:-0}" in 4|5) ;; *) echo "GC/swap require 4 or 5 MiB" >&2; exit 2 ;; esac
+    case "${DP5_X11_RAM:-0}" in
+        4|5) ;;
+        8) [ "${DP5_DESKTOP_DEV:-0}" = 1 ] && [ "$DP5_SWAP" = 0 ] || {
+            echo "8 MiB GC is restricted to the desktop development profile" >&2; exit 2;
+        } ;;
+        *) echo "GC/swap require 4 or 5 MiB, or 8 MiB development GC" >&2; exit 2 ;;
+    esac
 fi
 if [ "$DP5_SWAP" = 1 ] && [ "$DP5_X11_RAM" != 4 ]; then
     echo "SD swap experiment remains restricted to 4 MiB" >&2; exit 2

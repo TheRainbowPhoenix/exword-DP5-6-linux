@@ -154,6 +154,29 @@ def wait_usbip_import(run, usbip, timeout=15):
         time.sleep(min(.25, remaining))
 
 
+def wait_desktop_http(run, prefix, webproc, payload, timeout=20):
+    """Prove the host-local HTTP endpoint before entering the guest desktop."""
+    deadline = time.monotonic() + timeout
+    last = "no response"
+    while True:
+        if webproc.poll() is not None:
+            raise RuntimeError(f"desktop HTTP server exited: {webproc.returncode}")
+        try:
+            body = run(*prefix, "curl", "--noproxy", "*", "--fail", "--silent",
+                       "--show-error", "--connect-timeout", "2", "--max-time", "3",
+                       f"http://{HOST_IP}:8081/", timeout=5)
+        except (RuntimeError, subprocess.TimeoutExpired) as exc:
+            last = str(exc)
+        else:
+            if body == payload:
+                return
+            last = f"unexpected HTTP response: {body!r}"
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise RuntimeError("desktop HTTP readiness failed: " + last)
+        time.sleep(min(.25, remaining))
+
+
 def verify_usbnet(port, usbip, tools, out, start_telnet=None, desktop=None, stop_http=None, desktop_dev=False):
     tools = tools.resolve()
     usbip = str(usbip.resolve())
@@ -161,10 +184,16 @@ def verify_usbnet(port, usbip, tools, out, start_telnet=None, desktop=None, stop
     from usbhost import UsbHost, read_guest_descriptors
 
     def run(*cmd, timeout=30):
-        result = subprocess.run(cmd, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, text=True, timeout=timeout)
         with (out / "usbnet-host.log").open("a") as log:
-            log.write("$ " + " ".join(cmd) + "\n" + result.stdout)
+            log.write("$ " + " ".join(cmd) + "\n")
+            log.flush()
+            try:
+                result = subprocess.run(cmd, stdout=subprocess.PIPE,
+                                        stderr=subprocess.STDOUT, text=True, timeout=timeout)
+            except subprocess.TimeoutExpired as exc:
+                log.write(f"TIMEOUT after {timeout}s: {exc.output!r}\n")
+                raise
+            log.write(result.stdout)
         if result.returncode:
             raise RuntimeError(f"{cmd}: {result.returncode}: {result.stdout}")
         return result.stdout
@@ -233,6 +262,9 @@ def verify_usbnet(port, usbip, tools, out, start_telnet=None, desktop=None, stop
         else:
             raise RuntimeError("no stable new cdc_ether interface")
         prefix = ("sudo", "ip", "netns", "exec", ns)
+        # A fresh netns has lo DOWN. Linux routes requests to its own
+        # interface address through lo, even when dp5usb0 is UP.
+        run(*prefix, "ip", "link", "set", "lo", "up")
         link = run(*prefix, "ip", "-details", "link", "show", "dev", iface)
         assert "02:00:00:00:77:01" in link, link
         run(*prefix, "ip", "addr", "add", HOST_IP + "/24", "dev", iface)
@@ -270,14 +302,9 @@ def verify_usbnet(port, usbip, tools, out, start_telnet=None, desktop=None, stop
                         "--bind",HOST_IP,"--directory",str(webroot.resolve())],
                         stdout=log,stderr=subprocess.STDOUT)
                     try:
-                        deadline=time.monotonic()+15
-                        while True:
-                            try:
-                                run(*prefix,"curl","-fsS",f"http://{HOST_IP}:8081/",timeout=3)
-                                break
-                            except Exception:
-                                if webproc.poll() is not None or time.monotonic()>deadline: raise
-                                time.sleep(.2)
+                        run(*prefix, "ip", "route", "get", HOST_IP)
+                        wait_desktop_http(run, prefix, webproc, payload)
+                        print("DP5 DESKTOP HOST HTTP NONCE READY", flush=True)
                         desktop(live_ping)
                     finally:
                         for pid in run("sudo","ip","netns","pids",ns).split():

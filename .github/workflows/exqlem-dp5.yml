@@ -146,7 +146,7 @@ jobs:
       matrix:
         include:
           - {ram: 8, net: 0, profile: 8MiB}
-          - {ram: 8, net: 1, dev: 1, profile: 8MiB-net-desktop-dev}
+          - {ram: 8, net: 1, gc: 1, dev: 1, profile: 8MiB-net-desktop-dev}
           - {ram: 6, net: 0, profile: 6MiB}
           - {ram: 6, net: 1, profile: 6MiB-net}
           - {ram: 4, net: 0, profile: 4MiB-offline-diagnostic}

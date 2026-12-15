@@ -61,7 +61,9 @@ def verify_desktop_dev(qmp,out):
     qmp.touch(420,80)
     t.command("vi /data/hello.c")
     time.sleep(2)
+    qmp.shot(out,"x11-touch-editor-focused")
     t.text("i"+C_SOURCE.rstrip("\n"))
+    qmp.shot(out,"x11-touch-c-source-osk")
     t.text("\x1b")
     t.panel(False)
     t.text("ZZ")
@@ -69,7 +71,11 @@ def verify_desktop_dev(qmp,out):
     qmp.shot(out,"x11-touch-c-saved")
     # Compile/run in the OTHER tile; no shell typing shortcut via QMP.
     qmp.touch(120,80)
-    t.command("cc /data/hello.c -o /tmp/hello")
+    qmp.shot(out,"x11-touch-compiler-focused")
+    t.text("cc /data/hello.c -o /tmp/hello")
+    qmp.shot(out,"x11-touch-compile-command-osk")
+    t.text("\n")
+    t.panel(False)
     time.sleep(12)
     t.command("/tmp/hello >/data/hello.txt")
     t.command("cat /data/hello.txt")
@@ -92,9 +98,8 @@ def verify_desktop_dev(qmp,out):
     # menu is the third tile (right column, lower half); row 2 of 4.
     qmp.press("f3",2,hold=.4)
     qmp.shot(out,"x11-launcher")
-    # Use keyboard selection of the menu item, then touch the game itself.
-    qmp.press("down",.4,hold=.35)
-    qmp.press("ret",2,hold=.35)
+    # Third tile is in the lower-right half; select the second menu row.
+    qmp.touch(420,220,gap=2,hold=.45)
     line=qmp.shot(out,"x11-js-line")
     # RGB565 red and green diagonals must both be visible in the LCD.
     rgb=line.convert("RGB")

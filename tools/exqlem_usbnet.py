@@ -177,7 +177,7 @@ def wait_desktop_http(run, prefix, webproc, payload, timeout=20):
         time.sleep(min(.25, remaining))
 
 
-def verify_usbnet(port, usbip, tools, out, start_telnet=None, desktop=None, stop_http=None, desktop_dev=False):
+def verify_usbnet(port, usbip, tools, out, start_telnet=None, desktop=None, stop_http=None, desktop_dev=False, sntp_test=False):
     tools = tools.resolve()
     usbip = str(usbip.resolve())
     sys.path.insert(0, str(tools))
@@ -291,7 +291,11 @@ def verify_usbnet(port, usbip, tools, out, start_telnet=None, desktop=None, stop
             def live_ping():
                 run(*prefix, "ping", "-I", iface, "-c", "3", "-W", "5",
                     "-s", "1200", GUEST_IP, timeout=30)
-            if desktop_dev:
+            if sntp_test:
+                from exqlem_sntp import host_sntp
+                with host_sntp(prefix, out):
+                    desktop(live_ping)
+            elif desktop_dev:
                 webroot=out/"js-http-root"
                 webroot.mkdir(exist_ok=True)
                 payload="DP5-JS-"+secrets.token_hex(8)+"\n"

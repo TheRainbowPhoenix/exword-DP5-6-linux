@@ -39,7 +39,7 @@ def wait_idle(qmp, out, settle=3.0, timeout=30):
     raise RuntimeError("X11 display did not settle into a static desktop")
 
 
-def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8,network_probe=None,sd_swap=False,desktop_dev=False):
+def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8,network_probe=None,sd_swap=False,desktop_dev=False,sntp_test=False):
     # Replacing the interactive ash frees its stack, page tables and heap.
     # PID 1 already respawns the console shell when startx exits.
     command = "exec startx" if ram_mib <= 5 or network_probe is not None else "startx"
@@ -104,9 +104,12 @@ def verify_x11(qmp,out,glyphs,wait_console,ram_mib=8,network_probe=None,sd_swap=
     if desktop_dev:
         from exqlem_desktop_dev import verify_desktop_dev
         verify_desktop_dev(qmp,out)
+    if sntp_test:
+        from exqlem_sntp import verify_sntp_desktop
+        verify_sntp_desktop(qmp,out)
     # Baseline keyboard-navigation quit: desktop-dev leaves panel closed
     # and explicitly resets the selection to ESC with a touch beforehand.
-    if desktop_dev:
+    if desktop_dev or sntp_test:
         qmp.press("f12",key_gap,hold=key_hold)
         qmp.touch(495,304)
     else:

@@ -556,10 +556,12 @@ def boot(args):
                         def desktop(live_ping):
                             verify_x11(qmp,out,glyphs,wait_console,ram_mib=args.ram_mib,
                                        network_probe=live_ping, sd_swap=getattr(args,"sd_swap",False),
-                                       desktop_dev=getattr(args,"desktop_dev",False))
+                                       desktop_dev=getattr(args,"desktop_dev",False),
+                                       sntp_test=getattr(args,"sntp_test",False))
                         verify_usbnet(usb_port,args.usbip,args.usb_tools,out,
                                       desktop=desktop,stop_http=stop_http,
-                                      desktop_dev=getattr(args,"desktop_dev",False))
+                                      desktop_dev=getattr(args,"desktop_dev",False),
+                                      sntp_test=getattr(args,"sntp_test",False))
                     else:
                         verify_x11(qmp,out,glyphs,wait_console,ram_mib=args.ram_mib,
                                    sd_swap=getattr(args,"sd_swap",False))
@@ -636,6 +638,7 @@ def main():
     parser.add_argument("--sd-image", type=Path, help="disposable native SDHI backing image; requires --x11")
     parser.add_argument("--sd-write-test", action="store_true", help="enable persistence test on a copied SD image")
     parser.add_argument("--sd-swap", action="store_true", help="expect 16 MiB swap on SD partition 3")
+    parser.add_argument("--sntp-test", action="store_true", help="on-demand SNTP demo with USB host time source")
     parser.add_argument("--desktop-dev", action="store_true", help="require touchscreen/native C development test")
     parser.add_argument("--fugue-fixture", type=Path,
                         help="emulator-only synthetic storage above the guest RAM; requires --x11")
@@ -652,6 +655,8 @@ def main():
         parser.error("--sd-image requires --x11 and excludes --fugue-fixture")
     if args.sd_write_test and not args.sd_image:
         parser.error("--sd-write-test requires --sd-image")
+    if args.sntp_test and not (args.sd_image and args.sd_write_test and args.x11 and args.ram_mib == 8 and args.usbip and not args.desktop_dev):
+        parser.error("--sntp-test requires the 8 MiB networked writable SD profile without --desktop-dev")
     if args.desktop_dev and not (args.sd_image and args.sd_write_test and args.x11 and args.ram_mib == 8 and args.usbip):
         parser.error("--desktop-dev requires the 8 MiB networked writable SD profile")
     if args.sd_swap and not (args.sd_image and args.sd_write_test and args.x11 and args.ram_mib == 4):

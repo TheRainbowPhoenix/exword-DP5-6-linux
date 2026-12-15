@@ -1,0 +1,116 @@
+name: Ex-word external SNTP integration
+on:
+  push:
+    branches: [dp5-lowmem]
+    paths:
+      - '.github/workflows/sntp-external.yml'
+      - 'tools/*sntp*'
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+  actions: read
+env:
+  EXQLEM_IMAGE: ${{ vars.EXQLEM_IMAGE || 'ghcr.io/therainbowphoenix/exqlem:latest' }}
+  FIXTURE_URL: https://github.com/TheRainbowPhoenix/EXeXS_test/releases/download/Test/exword-yamero-win.zip
+  FIXTURE_SHA256: 0fc3290f29e9c6506d01ca6cc3f6eb813aedb8fee2762b2d4c179c92b7411fd1
+jobs:
+  external-sntp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: TheRainbowPhoenix/sntpd-linux-sh4
+          ref: 6fccb0bd64ddd85241dd2f15a7d23e086fd3199e
+          path: build/sntpd-src
+          persist-credentials: false
+      - name: Install build and replay dependencies
+        run: |
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::Retries=3 update
+          sudo apt-get install -y --no-install-recommends build-essential gawk texinfo help2man bc bison flex rsync cpio unzip file wget patch perl python3 python3-pil libncurses-dev libssl-dev libelf-dev cmake ninja-build pkg-config xsltproc autoconf automake libtool xz-utils libglib2.0-0t64 libslirp0 libjpeg-turbo8 libgtk-3-0t64 libepoxy0 libpixman-1-0 dosfstools mtools ffmpeg usbutils linux-tools-common iproute2 iputils-ping
+      - uses: actions/cache/restore@v4
+        id: toolchain-cache
+        with:
+          path: |
+            build/linux/buildroot-2026.08.2
+            build/linux/out-br/host
+          key: dp5-buildroot-ubuntu24-${{ hashFiles('third_party/deps.lock', 'linux/configs/buildroot_dp10_defconfig') }}
+      - name: Build standalone static SNTP application
+        run: |
+          test -x build/linux/out-br/host/bin/sh4aeb-buildroot-linux-musl-gcc || make toolchain
+          bash build/sntpd-src/tools/build-exword.sh "$PWD/build/linux/out-br/host/bin/sh4aeb-buildroot-linux-musl-" "$PWD/build/sntp"
+      - uses: actions/cache/save@v4
+        if: steps.toolchain-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            build/linux/buildroot-2026.08.2
+            build/linux/out-br/host
+          key: ${{ steps.toolchain-cache.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sntpd-exword-external
+          path: |
+            build/sntp/SNTPD.BIN
+            build/sntp/elf.txt
+            build/sntp/COPYING
+            build/sntp/SHA256.TXT
+      - name: Reuse the already built 8 MiB CI kernel and SD card
+        uses: actions/download-artifact@v4
+        with:
+          name: DP5-X11-8MiB-net-desktop-dev-storage-experimental
+          run-id: 49569982244
+          github-token: ${{ github.token }}
+          path: build/replay
+      - name: Install external application into disposable SD copy
+        run: |
+          set -euo pipefail
+          out=build/replay/linux/out-dp5-storage
+          mcopy -i "$out/sd.img@@1048576" build/sntp/SNTPD.BIN ::DP5X11/SNTPD.BIN
+          mcopy -i "$out/sd.img@@1048576" tools/sntp-test.sh ::DP5X11/SNTPTEST.SH
+          python3 tools/dp5_sd_inspect.py "$out/sd.img"
+      - uses: ./.github/actions/fetch-exqlem
+        with:
+          require-usb-tools: 'true'
+      - uses: ./.github/actions/prepare-dp5-exqlem
+      - name: Install native USB/IP host driver
+        run: |
+          set -euo pipefail
+          kernel=$(uname -r)
+          if ! sudo modprobe vhci_hcd || ! sudo modprobe cdc_ether; then
+            sudo apt-get install -y "linux-modules-extra-$kernel"
+            sudo modprobe vhci_hcd
+            sudo modprobe cdc_ether
+          fi
+          USBIP="/usr/lib/linux-tools/$kernel/usbip"
+          test -x "$USBIP" || sudo apt-get install -y "linux-tools-$kernel"
+          test -x "$USBIP"
+          echo "USBIP=$USBIP" >> "$GITHUB_ENV"
+      - name: Prove actual SH4 clock step over USB UDP and record LCD
+        run: |
+          set -euo pipefail
+          rom=$(find artifacts/fixture -name ROM32A.BIN -print -quit)
+          out=build/replay/linux/out-dp5-storage
+          python3 -u tools/exqlem_boot.py --image "$EXQLEM_RUNTIME_IMAGE" \
+            --fixture "$(dirname "$(dirname "$rom")")" --package build/replay/package-storage/DP5LP \
+            --out build/sntp-evidence --sd-image "$out/sd.img" --ram-mib 8 --x11 --sd-write-test \
+            --system-map "$out/kbuild/System.map" --usbip "$USBIP" --usb-tools artifacts/exqlem-usb-tools --sntp-test
+          data_offset=$(python3 -c 'import struct; print(struct.unpack_from("<I",open("build/sntp-evidence/sd-persist.img","rb").read(512),446+16+8)[0]*512)')
+          mcopy -i "build/sntp-evidence/sd-persist.img@@$data_offset" ::SNTP-SEED.TXT build/sntp-evidence/seed.txt
+          mcopy -i "build/sntp-evidence/sd-persist.img@@$data_offset" ::SNTP.TXT build/sntp-evidence/synced.txt
+          python3 tools/verify_sntp.py build/sntp-evidence/seed.txt build/sntp-evidence/synced.txt build/sntp-evidence/sntp-host.jsonl | tee build/sntp-evidence/sntp-verified.json
+      - name: Encode actual LCD frames
+        if: always()
+        run: |
+          if [ -f build/sntp-evidence/sntp-frames/frame-000.png ]; then
+            ffmpeg -y -framerate 5 -i build/sntp-evidence/sntp-frames/frame-%03d.png -c:v libx264 -pix_fmt yuv420p -movflags +faststart build/sntp-evidence/sntp.mp4
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sntp-exword-video-evidence
+          path: build/sntp-evidence/
+          if-no-files-found: warn

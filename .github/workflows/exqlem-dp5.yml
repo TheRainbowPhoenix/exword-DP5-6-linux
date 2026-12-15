@@ -44,6 +44,7 @@ jobs:
         run: python3 tools/test_exqlem_usb_probe.py -v
       - name: Validate USB/IP host import settling
         run: python3 tools/test_exqlem_usbip_host.py -v
+      - name: Validate screenshot-derived CATWM tile identity
         run: python3 tools/test_exqlem_desktop_tiles.py -v
       - uses: actions/checkout@v4
         with:

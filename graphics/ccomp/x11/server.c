@@ -411,6 +411,7 @@ int main(int argc,char **argv)
     tinyx_step_result step={.immediate_work=1};
     int stdin_open=1, touch_open=!headless, touch_error=0;
     uint32_t last_touch=0;
+    int touch_probed=0;
     while(!stopped){
         struct pollfd f[2+MAX_CLIENTS]={{listen_fd,POLLIN,0},{stdin_open?0:-1,POLLIN,0}};
         int timeout=step.immediate_work?0:step.next_timeout_ms==TINYX_NO_TIMEOUT?-1:
@@ -431,10 +432,16 @@ int main(int argc,char **argv)
             if(n<=0)stdin_open=0;else for(int i=0;i<n;i++)input(b[i]);
         }else if(f[1].revents&(POLLHUP|POLLERR))stdin_open=0;
         for(int i=0;i<MAX_CLIENTS;i++)if(peers[i].fd>=0&&pump(&peers[i],f[i+2].revents))drop(&peers[i]);
-        if(touch_open && (uint32_t)(now_ms(NULL)-last_touch)>=30){
+        if(touch_open && (!touch_probed || (uint32_t)(now_ms(NULL)-last_touch)>=30)){
             struct cc_touch t;
             last_touch=now_ms(NULL);
-            if(!ioctl(lcd,CC_GET_TOUCH,&t)){touch_input(&t);touch_error=0;}
+            int ret=ioctl(lcd,CC_GET_TOUCH,&t);
+            if(!touch_probed){
+                fprintf(stderr,"DP5 touch ioctl 0x%08lx: %s\n",(unsigned long)CC_GET_TOUCH,
+                        ret<0?strerror(errno):"ready");
+                touch_probed=1;
+            }
+            if(!ret){touch_input(&t);touch_error=0;}
             else if(errno==ENOTTY)touch_open=0;
             else if(!touch_error++){fprintf(stderr,"DP5 touch sample failed: %s\n",strerror(errno));}
         }

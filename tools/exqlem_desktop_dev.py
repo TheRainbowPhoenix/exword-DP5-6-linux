@@ -55,7 +55,21 @@ def verify_desktop_dev(qmp,out):
     t=TouchTyper(qmp)
     # The baseline vi wrapper has returned to an interactive shell in
     # the right tile. Explicitly switch to the left terminal by touch.
-    qmp.touch(120,80)
+    before=qmp.shot(out,"x11-touch-before-focus")
+    qmp.touch(120,80,gap=1,hold=.7)
+    focused=qmp.shot(out,"x11-touch-first-focus")
+    assert ImageChops.difference(before.crop((0,0,528,216)),
+                                focused.crop((0,0,528,216))).getbbox(), "touch did not change X11 focus"
+    t.panel(True)
+    before=qmp.shot(out,"x11-touch-before-osk")
+    t.key(34)
+    t.page^=1
+    after=qmp.shot(out,"x11-touch-after-page")
+    assert ImageChops.difference(before.crop((0,216,528,288)),
+                                after.crop((0,216,528,288))).getbbox(), "touch OSK PAGE did not change symbols"
+    t.key(34)
+    t.page^=1
+    t.panel(False)
     t.command("sddata")
     time.sleep(2)
     qmp.touch(420,80)

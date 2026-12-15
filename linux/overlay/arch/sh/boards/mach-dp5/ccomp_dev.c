@@ -13,6 +13,9 @@ static DEFINE_MUTEX(writer);
 /* Emulator-proven register map; physical calibration/pin setup must be
  * verified separately before enabling ccomp_dev.touch=1 on hardware. */
 static bool touch_enabled = IS_ENABLED(CONFIG_SH_DP5_EXQLEM);
+#ifdef CONFIG_SH_DP5_EXQLEM
+static bool touch_ioctl_seen, touch_pen_seen, touch_sample_seen, touch_error_seen;
+#endif
 module_param_named(touch, touch_enabled, bool, 0);
 #define TI_REG(n) ((void __iomem *)(0xa4470000UL + (n)))
 #define TI_DATA 0
@@ -96,24 +99,51 @@ static long display_ioctl(struct file *file, unsigned int cmd, unsigned long arg
 	struct cc_touch sample = {0};
 	unsigned short x, y;
 	int rc = 0;
+#ifdef CONFIG_SH_DP5_EXQLEM
+	if (!touch_ioctl_seen) {
+		touch_ioctl_seen = true;
+		pr_info("dp5touch: ioctl=%x expected=%lx enabled=%d\n",
+			cmd, (unsigned long)CC_GET_TOUCH, touch_enabled);
+	}
+#endif
 	if (cmd != CC_GET_TOUCH || !touch_enabled)
 		return -ENOTTY;
 	/* Main panel pen-low, independent of LCD RS (PORTR bit 4). */
 	if (__raw_readb((void __iomem *)DP5_PORTR) & 0x20)
 		goto done;
+#ifdef CONFIG_SH_DP5_EXQLEM
+	if (!touch_pen_seen) {
+		touch_pen_seen = true;
+		pr_info("dp5touch: pen down\n");
+	}
+#endif
 	if (mutex_lock_interruptible(&writer))
 		return -ERESTARTSYS;
 	rc = ti_sample(0xc4, &x);
 	if (!rc)
 		rc = ti_sample(0xd4, &y);
 	mutex_unlock(&writer);
-	if (rc)
+	if (rc) {
+#ifdef CONFIG_SH_DP5_EXQLEM
+		if (!touch_error_seen) {
+			touch_error_seen = true;
+			pr_info("dp5touch: converter error=%d\n", rc);
+		}
+#endif
 		return rc;
+	}
 	if (!(__raw_readb((void __iomem *)DP5_PORTR) & 0x20)) {
 		/* ExQlem calibration: raw = base + pixel * divisor / 256. */
 		sample.x = clamp_t(int, ((int)x - 0x7e) * 256 / 0x689, 0, CC_W-1);
 		sample.y = clamp_t(int, ((int)y - 0xe9) * 256 / 0xb17, 0, CC_H-1);
 		sample.down = 1;
+#ifdef CONFIG_SH_DP5_EXQLEM
+		if (!touch_sample_seen) {
+			touch_sample_seen = true;
+			pr_info("dp5touch: raw=%u,%u pixel=%u,%u\n",
+				x, y, sample.x, sample.y);
+		}
+#endif
 	}
 done:
 	return copy_to_user((void __user *)arg, &sample, sizeof(sample)) ? -EFAULT : 0;

@@ -116,7 +116,7 @@ _stub_start:
 .Lsr:      .long 0x500000F0
 .Lvoff:    .long _vecs - .Lself
 .Lram:     .long 0x8C000000
-#ifdef DP5_EXQLEM
+#if defined(DP5_EXQLEM) || defined(DP5_HW_D6600)
 .Lramn:    .long 0x01000000 / 32
 #else
 .Lramn:    .long 0x00800000 / 32
@@ -131,8 +131,10 @@ _stub_start:
 .Lcci:     .long 0x00000808
 .Lchcr3:   .long 0xFE00805C
 .Ldmaor:   .long 0xFE008060
-#ifdef DP5_EXQLEM
+#if defined(DP5_EXQLEM) || defined(DP5_HW_D6600)
 .Lentry:   .long 0x8C800000
+#elif defined(DP5_HW_A8500)
+.Lentry:   .long 0x8C700000
 #else
 .Lentry:   .long 0x8C254000
 #endif

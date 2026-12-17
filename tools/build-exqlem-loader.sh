@@ -19,9 +19,17 @@ version=$("$cc" -dumpfullversion)
 test "${version%%.*}" -ge 14
 d=loader-dp5/src
 s=loader/stage1
+profile=${DP5_HW:-none}
+case "$profile" in
+    none) profileflag=-DDP5_EXQLEM=1 ;;
+    d6600) profileflag=-DDP5_HW_D6600=1 ;;
+    a8500) profileflag=-DDP5_HW_A8500=1 ;;
+    *) echo "unknown hardware profile" >&2; exit 2 ;;
+esac
 flags=(-mb -m4a-nofpu -ffreestanding -fno-builtin -fno-pic -fno-pie
        -fno-stack-protector -fno-asynchronous-unwind-tables -fno-unwind-tables
-       -fleading-underscore -DDP5_EXQLEM=1)
+       -fleading-underscore "$profileflag")
+# Deliberately do not enable DP5_HW_STAGE_VERIFIED in this build script.
 # Freestanding link, no Hollyhock/newlib startup or SDK runtime.
 # Use the project's own linker scripts and explicit big-endian BFD link.
 ld="${cross}ld"

@@ -32,6 +32,12 @@ KSRC=$LX/$BOARD/linux
 OUT=${OUT:-$OUT_DEFAULT}
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin   # Windows 側の PATH(空白入り)を持ち込まない
 what=${1:-all}
+DP5_HW=${DP5_HW:-none}
+case "$DP5_HW" in
+    none) ;;
+    d6600|a8500) [ "$BOARD" = dp5 ] && [ "${DP5_EXQLEM:-0}" = 0 ] || { echo "Physical profiles require BOARD=dp5 without ExQlem" >&2; exit 2; } ;;
+    *) echo "Invalid DP5_HW" >&2; exit 2 ;;
+esac
 # All X11 builds use the physical memory budget, never 14 MiB.
 if [ "${DP5_X11:-0}" = 1 ]; then
     [ "${DP5_X11_STORAGE:-1}" = 1 ] || { echo 'X11 requires file-backed applications' >&2; exit 2; }
@@ -49,6 +55,7 @@ if [ "${DP5_X11:-0}" = 1 ]; then
         5) x11_ram=0x00500000 ;;
         6) x11_ram=0x00600000 ;;
         8) x11_ram=0x00800000 ;;
+        16) [ "$DP5_HW" = d6600 ] || { echo "16 MiB requires physical D6600 profile" >&2; exit 2; }; x11_ram=0x01000000 ;;
         *) echo 'DP5_X11_RAM must be 4, 5, 6 or 8 (physical maximum)' >&2; exit 2 ;;
     esac
 fi
@@ -353,6 +360,12 @@ EOF
             "$KSRC/scripts/config" --file "$OUT/kbuild/.config" -e SWAP -d ZSWAP -d ZRAM -d HIBERNATION
         fi
     fi
+    if [ "$DP5_HW" = d6600 ]; then
+        "$KSRC/scripts/config" --file "$OUT/kbuild/.config" -e SH_DP5_HW_D6600 --set-val MEMORY_SIZE 0x01000000
+        if [ "${DP5_X11:-0}" = 1 ]; then [ "$x11_ram" = 0x01000000 ] || { echo "D6600 X11 requires 16 MiB" >&2; exit 2; }; fi
+    elif [ "$DP5_HW" = a8500 ]; then
+        "$KSRC/scripts/config" --file "$OUT/kbuild/.config" -e SH_DP5_HW_A8500
+    fi
     echo "CONFIG_INITRAMFS_SOURCE=\"$INITRAMFS_SRC\"" >> "$OUT/kbuild/.config"
     if [ "$BOARD" = dp5 ] && [ "${DP5_EXQLEM:-0}" = 1 ]; then
         # BOOT_LINK_OFFSET is a hidden Kconfig default; select a visible option.
@@ -373,6 +386,12 @@ EOF
         printf 'CONFIG_CMDLINE_EXTEND=y\nCONFIG_CMDLINE="%s"\n' "$DP5_CMDLINE" >> "$OUT/kbuild/.config"
     fi
     make O="$OUT/kbuild" olddefconfig
+    if [ "$DP5_HW" != none ]; then
+        case "$DP5_HW" in d6600) opt=D6600; link=0x00800000 ;; a8500) opt=A8500; link=0x00700000 ;; esac
+        grep -Fx "CONFIG_SH_DP5_HW_$opt=y" "$OUT/kbuild/.config"
+        grep -Fx "CONFIG_BOOT_LINK_OFFSET=$link" "$OUT/kbuild/.config"
+        ! grep -Fx CONFIG_SH_DP5_EXQLEM=y "$OUT/kbuild/.config" || exit 1
+    fi
     if [ "$BOARD" = dp5 ] && [ "${DP5_X11_STORAGE:-0}" = 1 ]; then
         for option in SH_DP5_STORAGE SH_DP5_CCOMP BLOCK VFAT_FS UNIX UNIX98_PTYS; do
             grep -Fx "CONFIG_$option=y" "$OUT/kbuild/.config"

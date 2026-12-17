@@ -1,0 +1,21 @@
+name: DP5 physical candidate gate checks
+on:
+  pull_request:
+    paths:
+      - 'loader-dp5/**'
+      - 'linux/**'
+      - 'tools/build-dp5-physical-candidate.sh'
+      - '.github/workflows/dp5-physical-candidates.yml'
+  workflow_dispatch:
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -eux
+          bash -n linux/build.sh tools/build-exqlem-loader.sh tools/build-dp5-physical-candidate.sh
+          for hw in A8500 D6600; do
+            gcc -std=c11 -Wall -Wextra -Werror -DDP5_HW_${hw}=1 loader-dp5/tests/test_hw_gate.c -o /tmp/gate
+            /tmp/gate
+          done

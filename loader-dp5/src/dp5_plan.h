@@ -10,7 +10,15 @@ typedef unsigned short u16;
 typedef unsigned int u32;
 
 #define DP5_RAM_PHYS 0x0C000000u
-#ifdef DP5_EXQLEM
+#if defined(DP5_EXQLEM) && (defined(DP5_HW_D6600) || defined(DP5_HW_A8500))
+#error physical and emulator profiles are mutually exclusive
+#endif
+#if defined(DP5_HW_D6600) && defined(DP5_HW_A8500)
+#error select exactly one physical profile
+#endif
+#ifdef DP5_HW_D6600
+#define DP5_RAM_BYTES 0x01000000u
+#elif defined(DP5_EXQLEM)
 /* ExQlem exposes 16 MiB. The kernel expands below the staging area before reclaiming it. */
 #define DP5_RAM_BYTES 0x01000000u
 #else
@@ -27,7 +35,23 @@ typedef unsigned int u32;
 #define DP5_SCREEN_H 320
 
 /* 空き帯(静的な推定): 物理 0x0C253C24 〜 0x0C3A0000。zImage は 4 KiB 境界の 0x0C254000 から置く。 */
-#ifdef DP5_EXQLEM
+#ifdef DP5_HW_D6600
+/* Candidate arena from Neptune d01.c, not a hardware-verified reservation. */
+#define DP5_BAND_LIMIT_PHYS 0x0CB00000u
+#define DP5_ZIMG_PHYS 0x0C800000u
+#define DP5_ZIMG_P1 0x8C800000u
+#define DP5_ZIMG_P2 0xAC800000u
+#define DP5_STUB_PHYS 0x0CAFF000u
+#define DP5_STUB_P2 0xACAFF000u
+#elif defined(DP5_HW_A8500)
+/* Only the part of Neptune's reported arena below the 8 MiB limit. */
+#define DP5_BAND_LIMIT_PHYS 0x0C800000u
+#define DP5_ZIMG_PHYS 0x0C700000u
+#define DP5_ZIMG_P1 0x8C700000u
+#define DP5_ZIMG_P2 0xAC700000u
+#define DP5_STUB_PHYS 0x0C7FF000u
+#define DP5_STUB_P2 0xAC7FF000u
+#elif defined(DP5_EXQLEM)
 #define DP5_BAND_LIMIT_PHYS 0x0CC00000u
 #define DP5_ZIMG_PHYS 0x0C800000u
 #define DP5_ZIMG_P1 0x8C800000u
@@ -49,6 +73,7 @@ typedef unsigned int u32;
 #define DP5_ZIMG_MIN 0x00001000u
 #define DP5_ZIMG_MAX (DP5_STUB_PHYS - DP5_ZIMG_PHYS - DP5_ZIMG_TAIL)
 
+typedef char dp5_chk_physical_ram[(DP5_BAND_LIMIT_PHYS <= DP5_RAM_PHYS + DP5_RAM_BYTES) ? 1 : -1];
 typedef char dp5_chk_stub_in_band[(DP5_STUB_PHYS + DP5_STUB_MAX <= DP5_BAND_LIMIT_PHYS) ? 1 : -1];
 typedef char dp5_chk_zimg_after_vram[(DP5_ZIMG_PHYS >= DP5_VRAM_PHYS + DP5_VRAM_BYTES) ? 1 : -1];
 typedef char dp5_chk_zimg_pos[(DP5_ZIMG_P1 == (DP5_ZIMG_PHYS | 0x80000000u) && DP5_ZIMG_P2 == (DP5_ZIMG_PHYS | 0xA0000000u)) ? 1 : -1];

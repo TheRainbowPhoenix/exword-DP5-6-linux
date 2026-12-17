@@ -13,6 +13,9 @@
 #include "dp5_gate.h"
 #include "dp5_plan.h"
 #include "dp5_screen.h"
+#if defined(DP5_HW_D6600) || defined(DP5_HW_A8500)
+#include "dp5_hw_gate.h"
+#endif
 
 extern u32 arch_mask_irq(void);
 extern void arch_set_sr(u32 sr);
@@ -28,7 +31,7 @@ extern const u8 stub_blob_start[], stub_blob_end[];
 #define N_SIZE 58
 #define N_READ 60
 #define MODE_RD 1 /* FILE_RD。読み取り専用 */
-#ifdef DP5_EXQLEM
+#if defined(DP5_EXQLEM) || defined(DP5_HW_D6600) || defined(DP5_HW_A8500)
 /* Like Neptune: the firmware only sees a mapped add-in buffer. Copy to
  * physical staging RAM ourselves, independent of the ROM's pointer checks. */
 #define CHUNK 4096
@@ -60,7 +63,7 @@ static void lcd_flush(void) {
     volatile u32 *dm = (volatile u32 *)0xFE008050u; /* +0 SAR3、+4 DAR3、+8 TCR3、+0xC CHCR3 */
     volatile u16 *dmaor = (volatile u16 *)0xFE008060u;
     u32 w;
-#ifdef DP5_EXQLEM
+#if defined(DP5_EXQLEM) || defined(DP5_HW_D6600) || defined(DP5_HW_A8500)
     /* Neptune's full-screen LCD window, including EX-word's 40 hidden
      * panel rows. Keep the firmware from interleaving its own commands. */
     u32 irq_state = arch_mask_irq();
@@ -92,7 +95,7 @@ static void lcd_flush(void) {
     for (w = 0x00400000u; w != 0u; w--) {
         if (dm[3] & 2u) break;
     }
-#ifdef DP5_EXQLEM
+#if defined(DP5_EXQLEM) || defined(DP5_HW_D6600) || defined(DP5_HW_A8500)
     arch_set_sr(irq_state);
 #endif
 }
@@ -158,6 +161,13 @@ struct cand {
     const char *name;
 };
 static const struct cand cands[] = {
+#if defined(DP5_HW_D6600)
+    {"\\\\crd0\\d66kern.bin", "D6600 SD root"},
+    {"\\\\crd1\\d66kern.bin", "D6600 card1 root"},
+#elif defined(DP5_HW_A8500)
+    {"\\\\crd0\\a85kern.bin", "A8500 SD root"},
+    {"\\\\crd1\\a85kern.bin", "A8500 card1 root"},
+#else
 #ifdef DP5_EXQLEM
     /* Internal add-in installation, both case variants and card roots. */
     {"\\\\drv0\\DP5LP\\_CONTENT\\dp5kern.bin", "drv0 DP5LP"},
@@ -181,6 +191,7 @@ static const struct cand cands[] = {
     {"\\\\drv0\\dp5lp\\_content\\dp5kern.bin", "L drv0 lp id"},
     {"\\\\drv0\\CASIO\\DP5LP\\_CONTENT\\DP5KERN.BIN", "M drv0 lp UP"},
     {"\\\\drv0\\DP5LP\\_CONTENT\\DP5KERN.BIN", "N drv0 lp id UP"},
+#endif
 };
 #define NCAND ((int)(sizeof(cands) / sizeof(cands[0])))
 
@@ -198,6 +209,13 @@ int main(void *arg) {
     /* No model, revision, or CPU-ID whitelist in the emulator build.
      * Keep only structural validation of the live syscall pointer. */
     if (!dp5_ptr16_ok(rd32_hw(DP5_GATE_PTR_ADDR))) return OS_RET(1);
+#elif defined(DP5_HW_D6600) || defined(DP5_HW_A8500)
+    if (!dp5_hw_gate(rd32_hw)) return OS_RET(1);
+    /* First hardware milestone is read-only identification. Do not stage
+     * or take over until the candidate arena has been independently verified. */
+#ifndef DP5_HW_STAGE_VERIFIED
+    return OS_RET(1);
+#endif
 #else
     if (dp5_gate(rd32_hw) != DP5_GATE_OK) return OS_RET(1);
 #endif
@@ -214,6 +232,12 @@ int main(void *arg) {
     s_s("LIVE FIRMWARE DISPATCHER ");
     s_h(rd32_hw(DP5_GATE_PTR_ADDR));
     s_emit(SC_COL_OK);
+#elif defined(DP5_HW_D6600)
+    s_s("DP5LD D6600 CN experimental");
+    s_emit(SC_COL_TEXT);
+#elif defined(DP5_HW_A8500)
+    s_s("DP5LD A8500 JP experimental");
+    s_emit(SC_COL_TEXT);
 #else
     s_s("DP5LD LOADER v5 (XD-A4850 only)");
     s_emit(SC_COL_TEXT);
@@ -225,7 +249,7 @@ int main(void *arg) {
     arch_ocbp_range(DP5_ZIMG_P1, (DP5_STUB_PHYS + DP5_STUB_MAX - DP5_ZIMG_PHYS) / 32u);
 
     for (k = 0; k < NCAND; k++) {
-#ifdef DP5_EXQLEM
+#if defined(DP5_EXQLEM) || defined(DP5_HW_D6600) || defined(DP5_HW_A8500)
         for (i = 0; i + 1 < sizeof(path_bounce) && cands[k].path[i]; i++)
             path_bounce[i] = cands[k].path[i];
         path_bounce[i] = 0;
@@ -263,7 +287,7 @@ int main(void *arg) {
     while (total < size) {
         want = size - total;
         if (want > CHUNK) want = CHUNK;
-#ifdef DP5_EXQLEM
+#if defined(DP5_EXQLEM) || defined(DP5_HW_D6600) || defined(DP5_HW_A8500)
         got = arch_svc(fd, (int)read_bounce, want, N_READ);
         if (got > 0 && got <= want) {
             volatile u8 *dest = (volatile u8 *)(DP5_ZIMG_P2 + (u32)total);

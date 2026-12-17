@@ -16,6 +16,11 @@ static void __init dp5_setup(char **cmdline_p)
 {
 	dp5_early_console_init();
 	pr_info("CASIO EX-word DATAPLUS 5 board support (boot protocol as DP10 v1)\n");
+#if defined(CONFIG_SH_DP5_HW_D6600) || defined(CONFIG_SH_DP5_HW_A8500)
+	pr_info("dp5: physical RAM %lu MiB at 0x%08lx; boot staging reclaimable\n",
+		(unsigned long)CONFIG_MEMORY_SIZE / (1024 * 1024),
+		(unsigned long)CONFIG_MEMORY_START);
+#endif
 #ifdef CONFIG_SH_DP5_STORAGE
 	pr_info("dp5: compact console %lu KiB, shared LCD DMA %lu KiB\n",
 		(unsigned long)DP5_VRAM_RESERVE / 1024,
@@ -25,6 +30,8 @@ static void __init dp5_setup(char **cmdline_p)
 
 static void __init dp5_mem_reserve(void)
 {
+	/* Physical Linux takes over all installed RAM. The compressed boot image
+	 * and handoff stub are dead at this point; do not reserve their arena. */
 	memblock_reserve(DP5_VRAM_PHYS, DP5_VRAM_RESERVE);
 #ifdef CONFIG_SH_DP5_STORAGE
 	memblock_reserve(DP5_CCOMP_DMA_PHYS, DP5_CCOMP_DMA_RESERVE);

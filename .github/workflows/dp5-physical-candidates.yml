@@ -1,0 +1,181 @@
+name: DP5 physical candidate gate checks
+on:
+  pull_request:
+    branches: [dp5-lowmem]
+    paths:
+      - 'loader-dp5/**'
+      - 'linux/**'
+      - 'tools/build-dp5-physical-candidate.sh'
+      - 'tools/build-exqlem-loader.sh'
+      - 'tools/exqlem_package.py'
+      - 'tools/package-dp5-physical-candidate.py'
+      - '.github/workflows/dp5-physical-candidates.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -eux
+          bash -n linux/build.sh tools/build-exqlem-loader.sh tools/build-dp5-physical-candidate.sh
+          for hw in A8500 D6600; do
+            gcc -std=c11 -Wall -Wextra -Werror -DDP5_HW_${hw}=1 loader-dp5/tests/test_hw_gate.c -o /tmp/gate
+            /tmp/gate
+          done
+  loaders:
+    needs: gate
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/classpaddev/hollyhock-3:v2.2.2
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [d6600, a8500]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Cross-compile only (container has no Python)
+        run: |
+          set -eux
+          EXQLEM_COMPILE_ONLY=1 DP5_HW=${{ matrix.profile }} CROSS_COMPILE=sh4a_nofpueb-elf- bash tools/build-exqlem-loader.sh build/guarded-loader
+          test -s build/guarded-loader/text.bin
+          test -f build/guarded-loader/data.bin
+          test -s build/guarded-loader/dp5ld.nm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DP5-${{ matrix.profile }}-compiled-guarded-loader
+          path: build/guarded-loader/
+          if-no-files-found: error
+  package-loaders:
+    needs: loaders
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [d6600, a8500]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: DP5-${{ matrix.profile }}-compiled-guarded-loader
+          path: build/guarded-loader
+      - name: Generate D01 and regional metadata on Python-capable host
+        run: |
+          set -eux
+          python3 tools/exqlem_package.py d01 build/guarded-loader
+          python3 tools/package-dp5-physical-candidate.py ${{ matrix.profile }} build/guarded-loader/dp5ld.d01 build/guarded-metadata
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DP5-${{ matrix.profile }}-guarded-loader-NOT-BOOTABLE
+          path: |
+            build/guarded-loader/
+            build/guarded-metadata/
+          if-no-files-found: error
+  kernels:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {profile: d6600, dev: 1}
+          - {profile: a8500, dev: 0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install build and emulator dependencies
+        run: |
+          # Only Ubuntu packages are needed. Do not query unrelated runner
+          # vendor feeds (packages.microsoft.com returned HTTP 403 twice).
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::Retries=3 update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential gawk texinfo help2man \
+            bc bison flex rsync cpio unzip file wget patch perl \
+            python3 python3-pil libncurses-dev libssl-dev libelf-dev \
+            cmake ninja-build pkg-config xsltproc autoconf automake libtool x11proto-dev \
+            xz-utils libglib2.0-0t64 libslirp0 libjpeg-turbo8 \
+            libgtk-3-0t64 libepoxy0 libpixman-1-0 dosfstools mtools
+      - uses: actions/cache/restore@v4
+        id: toolchain-cache
+        with:
+          path: |
+            build/linux/buildroot-2026.08.2
+            build/linux/out-br/host
+          key: dp5-buildroot-ubuntu24-${{ hashFiles('third_party/deps.lock', 'linux/configs/buildroot_dp10_defconfig') }}
+      - name: Build big-endian SH4A musl toolchain
+        run: |
+          if [ ! -x build/linux/out-br/host/bin/sh4aeb-buildroot-linux-musl-gcc ]; then
+            make toolchain
+          fi
+          cross=build/linux/out-br/host/bin/sh4aeb-buildroot-linux-musl-
+          "${cross}gcc" --version
+          printf "int main(void){return 0;}\n" | "${cross}gcc" -static -x c - -o /tmp/sh4-sysroot-probe
+          "${cross}readelf" -h /tmp/sh4-sysroot-probe
+      - uses: actions/cache/save@v4
+        if: steps.toolchain-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            build/linux/buildroot-2026.08.2
+            build/linux/out-br/host
+          key: ${{ steps.toolchain-cache.outputs.cache-primary-key }}
+      - uses: actions/checkout@v4
+        with:
+          repository: TheRainbowPhoenix/tinyx-exword
+          ref: 294bc96ea5e377962c0efd2646cb5aa291a49ad8
+          path: build/x11-src/tinyx
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: pyknite/catwm
+          ref: 3b07872258a275fa013257b2c82206a6f4070e5e
+          path: build/x11-src/catwm
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ton/st
+          ref: 223909e008bae6fce33cc1ad72e8480fc36805ca
+          path: build/x11-src/st
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: matrix.dev == 1
+        with:
+          repository: TheRainbowPhoenix/edelweiss-mquickjs
+          ref: e90728ea6aa797c94d24daadad01dd18a9dd77fc
+          path: build/mqjs-src/edelweiss
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: matrix.dev == 1
+        with:
+          repository: bellard/mquickjs
+          ref: 7dbcb772e3370951dda120de9ce38a749b5ca6eb
+          path: build/mqjs-src/engine
+          persist-credentials: false
+      - name: Compile physical kernel and validate staging layout
+        run: bash tools/build-dp5-physical-candidate.sh ${{ matrix.profile }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DP5-${{ matrix.profile }}-physical-kernel-BUILD-ONLY
+          path: |
+            build/physical-${{ matrix.profile }}/zImage
+            build/physical-${{ matrix.profile }}/*kern.bin
+            build/physical-${{ matrix.profile }}/kbuild/.config
+            build/physical-${{ matrix.profile }}/kbuild/System.map
+            build/physical-${{ matrix.profile }}/compressed.nm
+            build/physical-${{ matrix.profile }}/layout.txt
+            build/physical-${{ matrix.profile }}/kernel-size.json
+            build/physical-${{ matrix.profile }}/storage/
+          include-hidden-files: true
+          if-no-files-found: warn

@@ -51,13 +51,15 @@ index 7d04db4..389647a 100644
  
  endmenu
  
-@@ -691,6 +717,11 @@ config ZERO_PAGE_OFFSET
+@@ -691,6 +717,13 @@ config ZERO_PAGE_OFFSET
  
  config BOOT_LINK_OFFSET
  	hex
 +	# DP5: the zImage must lie inside the 8 MiB RAM of the DATAPLUS 5, above the frame buffer
 +	# used by the OS (it ends at 0x0c252800) and above the unpacked kernel (_end < 0x0c200000).
 +	# 0x00254000 is the start of the largest RAM band that looked unused.
++	default "0x00800000" if SH_DP5_HW_D6600
++	default "0x00700000" if SH_DP5_HW_A8500
 +	default "0x00800000" if SH_DP5_EXQLEM
 +	default "0x00254000" if SH_DP5
  	default "0x00210000" if SH_SHMIN
@@ -67,7 +69,7 @@ diff --git a/arch/sh/boards/Kconfig b/arch/sh/boards/Kconfig
 index 57e6a30..b023f3d 100644
 --- a/arch/sh/boards/Kconfig
 +++ b/arch/sh/boards/Kconfig
-@@ -382,6 +382,34 @@ config SH_DP10
+@@ -382,6 +382,44 @@ config SH_DP10
  	  that is run as an add-in program, and it uses the LCD frame
  	  buffer at physical 0x0CA00000 and a built-in initramfs.
  
@@ -86,6 +88,16 @@ index 57e6a30..b023f3d 100644
 +	help
 +	  Use ExQlem's SH7305 peripheral map and 16 MiB backing RAM.
 +	  This is an emulator-only profile, not a physical hardware build.
++
++config SH_DP5_HW_D6600
++	bool "Experimental physical XD-D6600 staging"
++	depends on SH_DP5 && !SH_DP5_EXQLEM
++	default n
++
++config SH_DP5_HW_A8500
++	bool "Experimental physical XD-A8500 staging"
++	depends on SH_DP5 && !SH_DP5_EXQLEM && !SH_DP5_HW_D6600
++	default n
 +
 +config SH_DP5_STORAGE
 +	bool "DP5 storage-backed X11 profile (experimental)"

@@ -17,11 +17,15 @@ ap.add_argument('--zimage', required=True)
 ap.add_argument('--nm', required=True)
 ap.add_argument('--heap', default='0x10000')
 ap.add_argument('--exqlem', action='store_true')
+ap.add_argument('--hardware', choices=['d6600','a8500'])
 a = ap.parse_args()
+if a.exqlem and a.hardware: ap.error('choose emulator or hardware, not both')
 # Read the selected macro definitions, not the first textual branch.
 cmd = ['gcc', '-E', '-dM', '-x', 'c']
 if a.exqlem:
     cmd.append('-DDP5_EXQLEM=1')
+if a.hardware:
+    cmd.append('-DDP5_HW_' + a.hardware.upper() + '=1')
 t = subprocess.check_output(cmd + [str(ROOT / 'src' / 'dp5_plan.h')], text=True)
 g = lambda n: int(re.search(r'#define %s\s+(0x[0-9A-Fa-f]+)u' % n, t).group(1), 16)
 zphys, stub, tail, limit = g('DP5_ZIMG_PHYS'), g('DP5_STUB_PHYS'), g('DP5_ZIMG_TAIL'), g('DP5_BAND_LIMIT_PHYS')

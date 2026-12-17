@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the emulator-only D01 with CP-dockercross's bare-metal SH4A compiler.
+# Build the emulator D01 or guarded physical candidate with CP-dockercross's bare-metal SH4A compiler.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(realpath -m "${1:-build/exqlem-loader}")

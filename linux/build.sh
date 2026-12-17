@@ -38,7 +38,7 @@ case "$DP5_HW" in
     d6600|a8500) [ "$BOARD" = dp5 ] && [ "${DP5_EXQLEM:-0}" = 0 ] || { echo "Physical profiles require BOARD=dp5 without ExQlem" >&2; exit 2; } ;;
     *) echo "Invalid DP5_HW" >&2; exit 2 ;;
 esac
-# All X11 builds use the physical memory budget, never 14 MiB.
+# Default X11 profiles remain <=8 MiB; only the explicit D6600 candidate permits 16 MiB.
 if [ "${DP5_X11:-0}" = 1 ]; then
     [ "${DP5_X11_STORAGE:-1}" = 1 ] || { echo 'X11 requires file-backed applications' >&2; exit 2; }
     DP5_X11_STORAGE=1
@@ -56,7 +56,7 @@ if [ "${DP5_X11:-0}" = 1 ]; then
         6) x11_ram=0x00600000 ;;
         8) x11_ram=0x00800000 ;;
         16) [ "$DP5_HW" = d6600 ] || { echo "16 MiB requires physical D6600 profile" >&2; exit 2; }; x11_ram=0x01000000 ;;
-        *) echo 'DP5_X11_RAM must be 4, 5, 6 or 8 (physical maximum)' >&2; exit 2 ;;
+        *) echo 'DP5_X11_RAM must be 4, 5, 6, 8 or explicit D6600 16' >&2; exit 2 ;;
     esac
 fi
 # External X11 is opt-in; its default memory budget is eight MiB.

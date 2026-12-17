@@ -9,5 +9,7 @@ Base: dp5-lowmem 6f5dcb19bc373b545a8864f73c0fa4aec6ce5255. This is a draft engin
   `bash tools/build-dp5-physical-candidate.sh d6600`
   or `bash tools/build-dp5-physical-candidate.sh a8500`.
   Bare-metal compiler: `DP5_HW=d6600 bash tools/build-exqlem-loader.sh build/loader-d6600` (or a8500); despite historical script name, this selects the guarded physical variant and not DP5_EXQLEM.
-* CN metadata uses diction.htm, infdpcn3.htm, infgtcn3.htm; JP uses diction.htm, infodp5.htm, infogt5.htm. All CRLF. See [templates](https://github.com/TheRainbowPhoenix/exword-xd-a8500-TEST/tree/main/html). Do not use the emulator D01 or emulator kernel. A physical install package is intentionally not produced.
+* CN metadata uses diction.htm, infdpcn3.htm, infgtcn3.htm; JP uses diction.htm, infodp5.htm, infogt5.htm. All CRLF. See [templates](https://github.com/TheRainbowPhoenix/exword-xd-a8500-TEST/tree/main/html). Do not use the emulator D01 or emulator kernel. The candidate workflow produces regional metadata only alongside a guarded, non-bootable D01; do not install it. A boot-enabled physical package is intentionally not produced.
 * Next: collect read-only real-device PVR/CVR/PRR, dispatcher/service table fingerprint and memory map; confirm free staging (not merely RAM capacity) and a reset recovery path. Then test minimal boot, keys, SD reads, sh4cc compile/run, desktop, USB separately. No flash writes.
+
+The draft candidate workflow cross-compiles both guarded loaders and the two physical kernels, runs host gate tests, and uploads build-only evidence. It does not claim a hardware boot. The D6600 app tree contains the existing development profile's compiler/linker and mQuickJS packages, not an embedded Java VM.

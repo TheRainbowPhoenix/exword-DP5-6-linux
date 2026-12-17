@@ -16,6 +16,12 @@ static u32 fake(u32 a) {
 }
 int main(void) {
     assert(dp5_hw_gate(fake)); flip=1; assert(!dp5_hw_gate(fake));
+    #ifdef DP5_HW_D6600
+    assert(DP5_RAM_BYTES == 0x01000000u);
+    #else
+    assert(DP5_RAM_BYTES == 0x00800000u);
+    #endif
+    assert(DP5_BAND_LIMIT_PHYS <= DP5_RAM_PHYS + DP5_RAM_BYTES);
     assert(dp5_size_ok(DP5_ZIMG_MAX)); assert(!dp5_size_ok(DP5_ZIMG_MAX+1));
     return 0;
 }

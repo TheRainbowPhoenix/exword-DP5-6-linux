@@ -16,6 +16,8 @@ esac
 export BOARD=dp5 DP5_HW="$profile" DP5_EXQLEM=0 DP5_USB_NET=0 DP5_SWAP=0 DP5_KERNEL_GC=0
 export LX="${LX:-$PWD/build/linux}"
 export OUT="$PWD/build/physical-$profile"
+# Never retain a previously approved named image if a later build fails.
+rm -f "$OUT/$name"
 if [ "$DP5_X11" = 1 ]; then
  export DP5_CMDLINE="console=ttyDP0 rdinit=/init dp5.x11=1 dp5.sd=1 dp5.apps=/dev/dp5sd1 coherent_pool=16K"
 else
@@ -33,4 +35,5 @@ if sys.argv[3] == '0': limit = min(limit, 0x0c200000) # legacy framebuffer
 assert (symbols['_end'] & 0x1fffffff) <= limit, 'expanded kernel overlaps staging or framebuffer'
 PY
 cp "$OUT/zImage" "$OUT/$name"
+echo "Full physical RAM configured; staging is transient, not a Linux reservation."
 echo "Build/layout only; no physical boot approval. Do not install."

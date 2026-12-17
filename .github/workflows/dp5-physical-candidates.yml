@@ -6,6 +6,9 @@ on:
       - 'loader-dp5/**'
       - 'linux/**'
       - 'tools/build-dp5-physical-candidate.sh'
+      - 'tools/build-exqlem-loader.sh'
+      - 'tools/exqlem_package.py'
+      - 'tools/package-dp5-physical-candidate.py'
       - '.github/workflows/dp5-physical-candidates.yml'
   workflow_dispatch:
 permissions:
@@ -32,15 +35,44 @@ jobs:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
     strategy:
+      fail-fast: false
       matrix:
         profile: [d6600, a8500]
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: |
+      - name: Cross-compile only (container has no Python)
+        run: |
           set -eux
-          DP5_HW=${{ matrix.profile }} CROSS_COMPILE=sh4a_nofpueb-elf- bash tools/build-exqlem-loader.sh build/guarded-loader
+          EXQLEM_COMPILE_ONLY=1 DP5_HW=${{ matrix.profile }} CROSS_COMPILE=sh4a_nofpueb-elf- bash tools/build-exqlem-loader.sh build/guarded-loader
+          test -s build/guarded-loader/text.bin
+          test -f build/guarded-loader/data.bin
+          test -s build/guarded-loader/dp5ld.nm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DP5-${{ matrix.profile }}-compiled-guarded-loader
+          path: build/guarded-loader/
+          if-no-files-found: error
+  package-loaders:
+    needs: loaders
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [d6600, a8500]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: DP5-${{ matrix.profile }}-compiled-guarded-loader
+          path: build/guarded-loader
+      - name: Generate D01 and regional metadata on Python-capable host
+        run: |
+          set -eux
+          python3 tools/exqlem_package.py d01 build/guarded-loader
           python3 tools/package-dp5-physical-candidate.py ${{ matrix.profile }} build/guarded-loader/dp5ld.d01 build/guarded-metadata
       - uses: actions/upload-artifact@v4
         with:

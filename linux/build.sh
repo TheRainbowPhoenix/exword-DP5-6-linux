@@ -388,9 +388,14 @@ EOF
     fi
     make O="$OUT/kbuild" olddefconfig
     if [ "$DP5_HW" != none ]; then
-        case "$DP5_HW" in d6600) opt=D6600; link=0x00800000 ;; a8500) opt=A8500; link=0x00700000 ;; esac
+        case "$DP5_HW" in
+            d6600) opt=D6600; link=0x00800000; ram=0x01000000 ;;
+            a8500) opt=A8500; link=0x00700000; ram=0x00800000 ;;
+        esac
         grep -Fx "CONFIG_SH_DP5_HW_$opt=y" "$OUT/kbuild/.config"
         grep -Fx "CONFIG_BOOT_LINK_OFFSET=$link" "$OUT/kbuild/.config"
+        grep -Fx "CONFIG_MEMORY_START=0x0c000000" "$OUT/kbuild/.config"
+        grep -Fx "CONFIG_MEMORY_SIZE=$ram" "$OUT/kbuild/.config"
         ! grep -Fx CONFIG_SH_DP5_EXQLEM=y "$OUT/kbuild/.config" || exit 1
     fi
     if [ "$BOARD" = dp5 ] && [ "${DP5_X11_STORAGE:-0}" = 1 ]; then

@@ -15,3 +15,8 @@ Base: dp5-lowmem 6f5dcb19bc373b545a8864f73c0fa4aec6ce5255. This is a draft engin
 The draft candidate workflow cross-compiles both guarded loaders and the two physical kernels, runs host gate tests, and uploads build-only evidence. It does not claim a hardware boot. The D6600 app tree contains the existing development profile's compiler/linker and mQuickJS packages, not an embedded Java VM.
 
 An optional `DP5_A8500_DESKTOP=1 bash tools/build-dp5-physical-candidate.sh a8500` builds an 8 MiB storage X11 candidate, but it must pass the same 0xdf000 compressed limit. No assumption that it fits; a failed check means no candidate kernel is copied. Run minimal first.
+
+## Full RAM takeover and CI packaging fix
+Linux uses the entire physical RAM range (D6600 0x0c000000–0x0cffffff, A8500 0x0c000000–0x0c7fffff). The loader's temporary compressed-image/stub staging area exists only while stock firmware is active and during decompression. It is not reserved in Linux memblock; normal kernel, framebuffer/DMA and allocator overhead still reduce MemTotal. Full takeover does not establish which addresses stock firmware can safely overwrite *before* takeover. The build asserts both CONFIG_MEMORY_START and the full CONFIG_MEMORY_SIZE. The loader guard remains pending real hardware evidence.
+
+The Hollyhock cross compiler image lacks python3. CI now runs the same compile-only mode as the established emulator workflow, uploads intermediate ELF/text/data/symbol artifacts, and generates the D01 and regional metadata on Ubuntu. Previous A8500 candidate CI run 50155760015 passed the physical layout check (868384-byte zImage, 89072 bytes before stub after decompressor heap). This is build evidence only.

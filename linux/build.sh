@@ -364,7 +364,8 @@ EOF
         "$KSRC/scripts/config" --file "$OUT/kbuild/.config" -e SH_DP5_HW_D6600 --set-val MEMORY_SIZE 0x01000000
         if [ "${DP5_X11:-0}" = 1 ]; then [ "$x11_ram" = 0x01000000 ] || { echo "D6600 X11 requires 16 MiB" >&2; exit 2; }; fi
     elif [ "$DP5_HW" = a8500 ]; then
-        "$KSRC/scripts/config" --file "$OUT/kbuild/.config" -e SH_DP5_HW_A8500
+        if [ "${DP5_X11:-0}" = 1 ]; then [ "$x11_ram" = 0x00800000 ] || { echo "A8500 physical profile requires 8 MiB" >&2; exit 2; }; fi
+        "$KSRC/scripts/config" --file "$OUT/kbuild/.config" -e SH_DP5_HW_A8500 --set-val MEMORY_SIZE 0x00800000
     fi
     echo "CONFIG_INITRAMFS_SOURCE=\"$INITRAMFS_SRC\"" >> "$OUT/kbuild/.config"
     if [ "$BOARD" = dp5 ] && [ "${DP5_EXQLEM:-0}" = 1 ]; then

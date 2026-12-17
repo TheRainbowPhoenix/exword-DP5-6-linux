@@ -13,3 +13,5 @@ Base: dp5-lowmem 6f5dcb19bc373b545a8864f73c0fa4aec6ce5255. This is a draft engin
 * Next: collect read-only real-device PVR/CVR/PRR, dispatcher/service table fingerprint and memory map; confirm free staging (not merely RAM capacity) and a reset recovery path. Then test minimal boot, keys, SD reads, sh4cc compile/run, desktop, USB separately. No flash writes.
 
 The draft candidate workflow cross-compiles both guarded loaders and the two physical kernels, runs host gate tests, and uploads build-only evidence. It does not claim a hardware boot. The D6600 app tree contains the existing development profile's compiler/linker and mQuickJS packages, not an embedded Java VM.
+
+An optional `DP5_A8500_DESKTOP=1 bash tools/build-dp5-physical-candidate.sh a8500` builds an 8 MiB storage X11 candidate, but it must pass the same 0xdf000 compressed limit. No assumption that it fits; a failed check means no candidate kernel is copied. Run minimal first.
